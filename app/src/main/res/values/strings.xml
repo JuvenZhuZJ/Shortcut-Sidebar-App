@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Shortcut Sidebar</string>
+    <string name="accessibility_service_label">Shortcut Sidebar Actions</string>
+    <string name="accessibility_service_description">Optional. Used ONLY to trigger global navigation actions (Back, Home, Recents, Lock Screen, Screenshot, Notification Shade) when you tap them in the sidebar. Screen content reading is disabled.</string>
+    <string name="notification_channel_name">Sidebar Overlay</string>
+    <string name="notification_channel_desc">Keeps the edge sidebar running reliably on top of other apps</string>
+    <string name="notification_title">Shortcut Sidebar active</string>
+    <string name="notification_text">Tap to configure edges and shortcuts</string>
+</resources>
