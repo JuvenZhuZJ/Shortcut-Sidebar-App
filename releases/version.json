@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "0.2.0-prototype",
+  "versionCode": 3,
+  "versionName": "0.3.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "c0741641186e5015785f9ab2ba41ab75aa2bc1f3c7e62d2b002667ec5f58330b",
-  "releaseNotes": "Added in-app GitHub updater with live progress & SHA-256 verification, plus a one-tap App Info button for Pixel Restricted Settings."
+  "sha256": "f6edfc53c991706dd016865164371f344b4d89198017fe486cb6a2dfc0610910",
+  "releaseNotes": "Full 0-100% vertical position (top to bottom edge), 6dp to full-screen handle height, visually scaled touch width without shaking, and 0-100% handle visibility (0% = invisible)."
 }

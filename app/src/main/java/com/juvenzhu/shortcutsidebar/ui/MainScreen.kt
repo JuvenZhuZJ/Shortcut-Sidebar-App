@@ -678,9 +678,20 @@ private fun EdgesTab(
 
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val maxHandleHeightDp = remember(context) {
+                    val dm = context.resources.displayMetrics
+                    val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                    val screenPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
+                        wm.currentWindowMetrics.bounds.height()
+                    } else {
+                        dm.heightPixels
+                    }
+                    (screenPx / dm.density).roundToInt().coerceAtLeast(600)
+                }
+
                 Text("Edge Handle Geometry", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Height is capped at 196dp so Android's Back-gesture exclusion covers the full handle on Pixel.",
+                    "Position goes from very top (0%) to very bottom (100%), height from 6dp to full edge ($maxHandleHeightDp dp), and visibility down to 0% (invisible).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -688,26 +699,34 @@ private fun EdgesTab(
                 LabeledSlider(
                     label = "Vertical Position (${(edge.verticalPositionFraction * 100).roundToInt()}%)",
                     value = edge.verticalPositionFraction,
-                    range = 0.15f..0.85f,
+                    range = 0f..1f,
                     onChange = { onUpdateEdge(edge.copy(verticalPositionFraction = it)) }
                 )
                 LabeledSlider(
-                    label = "Handle Height (${edge.handleHeightDp} dp)",
+                    label = if (edge.handleHeightDp >= maxHandleHeightDp) {
+                        "Handle Height (Full Edge · $maxHandleHeightDp dp)"
+                    } else {
+                        "Handle Height (${edge.handleHeightDp} dp)"
+                    },
                     value = edge.handleHeightDp.toFloat(),
-                    range = 60f..196f,
-                    onChange = { onUpdateEdge(edge.copy(handleHeightDp = it.roundToInt())) }
+                    range = 6f..maxHandleHeightDp.toFloat(),
+                    onChange = { onUpdateEdge(edge.copy(handleHeightDp = it.roundToInt().coerceIn(6, maxHandleHeightDp))) }
                 )
                 LabeledSlider(
                     label = "Touch Width (${edge.handleWidthDp} dp)",
                     value = edge.handleWidthDp.toFloat(),
-                    range = 12f..36f,
+                    range = 8f..48f,
                     onChange = { onUpdateEdge(edge.copy(handleWidthDp = it.roundToInt())) }
                 )
                 LabeledSlider(
-                    label = "Handle Visibility (${(edge.handleAlpha * 100).roundToInt()}%)",
+                    label = if (edge.handleAlpha <= 0.005f) {
+                        "Handle Visibility (0% · Invisible)"
+                    } else {
+                        "Handle Visibility (${(edge.handleAlpha * 100).roundToInt()}%)"
+                    },
                     value = edge.handleAlpha,
-                    range = 0.08f..1.0f,
-                    onChange = { onUpdateEdge(edge.copy(handleAlpha = it)) }
+                    range = 0f..1f,
+                    onChange = { onUpdateEdge(edge.copy(handleAlpha = if (it < 0.01f) 0f else it)) }
                 )
             }
         }

@@ -180,17 +180,31 @@ class SidebarOverlayService : Service() {
             }
         } else {
             existing.updateConfig(edge, palette.handleColor, currentSettings.hapticFeedback)
-            runCatching { windowManager.updateViewLayout(existing, lp) }
+            val currentLp = existing.layoutParams as? WindowManager.LayoutParams
+            val geometryChanged = currentLp == null ||
+                currentLp.width != lp.width ||
+                currentLp.height != lp.height ||
+                currentLp.y != lp.y ||
+                currentLp.gravity != lp.gravity
+            if (geometryChanged) {
+                runCatching { windowManager.updateViewLayout(existing, lp) }
+            }
         }
     }
 
     private fun buildHandleLayoutParams(edge: EdgeConfig): WindowManager.LayoutParams {
         val dm = resources.displayMetrics
         val density = dm.density
-        val widthPx = (edge.handleWidthDp.coerceIn(12, 36) * density).toInt()
-        val heightPx = (edge.handleHeightDp.coerceIn(60, 196) * density).toInt()
-        val centerY = (dm.heightPixels * edge.verticalPositionFraction.coerceIn(0.15f, 0.85f)).toInt()
-        val topY = (centerY - heightPx / 2).coerceIn(0, (dm.heightPixels - heightPx).coerceAtLeast(0))
+        val screenHeightPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.bounds.height()
+        } else {
+            dm.heightPixels
+        }
+        val widthPx = (edge.handleWidthDp.coerceIn(8, 48) * density).toInt()
+        val minHeightPx = (6f * density).toInt().coerceAtLeast(1)
+        val heightPx = (edge.handleHeightDp * density).toInt().coerceIn(minHeightPx, screenHeightPx)
+        val availableTravel = (screenHeightPx - heightPx).coerceAtLeast(0)
+        val topY = (availableTravel * edge.verticalPositionFraction.coerceIn(0f, 1f)).toInt()
 
         return WindowManager.LayoutParams(
             widthPx,
@@ -198,6 +212,7 @@ class SidebarOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
