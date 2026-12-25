@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -40,20 +41,22 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -75,6 +78,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,8 +86,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.juvenzhu.shortcutsidebar.BuildConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.QuickToggleType
@@ -95,8 +101,11 @@ import com.juvenzhu.shortcutsidebar.data.TriggerMode
 import com.juvenzhu.shortcutsidebar.data.VisualThemeMode
 import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppInfo
 import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppsProvider
+import com.juvenzhu.shortcutsidebar.update.AppUpdater
+import com.juvenzhu.shortcutsidebar.update.UpdateState
 import com.juvenzhu.shortcutsidebar.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -133,7 +142,7 @@ fun MainScreen(
                     Column {
                         Text("Shortcut Sidebar", fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Offline · Zero Internet Permission",
+                            text = "v${BuildConfig.VERSION_NAME} · Privacy-First Local Sidebar",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -152,7 +161,7 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.ViewSidebar, contentDescription = null) },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ViewSidebar, contentDescription = null) },
                     label = { Text("Edges") }
                 )
                 NavigationBarItem(
@@ -321,6 +330,24 @@ private fun HomeTab(
                     actionLabel = "Grant",
                     onAction = { context.startActivity(PermissionHelper.overlaySettingsIntent(context)) }
                 )
+                if (!permissions.overlayGranted) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Blocked by Restricted Settings? Tap App Info → ⋮ → Allow restricted settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        TextButton(
+                            onClick = { context.startActivity(PermissionHelper.appDetailsSettingsIntent(context)) }
+                        ) {
+                            Text("App Info")
+                        }
+                    }
+                }
                 HorizontalDivider()
                 PermissionRow(
                     title = "Notification (Recommended)",
@@ -353,6 +380,199 @@ private fun HomeTab(
                     actionLabel = "Configure",
                     onAction = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
                 )
+            }
+        }
+
+        // In-App Updater Card
+        AppUpdateCard(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        )
+    }
+}
+
+@Composable
+private fun AppUpdateCard(
+    settings: SidebarSettings,
+    onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    var showTokenConfig by remember { mutableStateOf(false) }
+    var tokenDraft by remember(settings.githubToken) { mutableStateOf(settings.githubToken) }
+
+    Card(shape = RoundedCornerShape(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("App Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Installed: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { showTokenConfig = !showTokenConfig }) {
+                    Text(if (settings.githubToken.isNotBlank()) "Token ✓" else "Token")
+                }
+            }
+
+            if (showTokenConfig) {
+                Text(
+                    "Only needed while JuvenZhuZJ/Shortcut-Sidebar-App is private. Paste a fine-grained GitHub token with Contents: Read access (stored locally).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = tokenDraft,
+                    onValueChange = { tokenDraft = it },
+                    label = { Text("GitHub Read-Only Token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = {
+                            onUpdateSettings { it.copy(githubToken = tokenDraft.trim()) }
+                            showTokenConfig = false
+                        }
+                    ) {
+                        Text("Save Token")
+                    }
+                    if (settings.githubToken.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                tokenDraft = ""
+                                onUpdateSettings { it.copy(githubToken = "") }
+                                showTokenConfig = false
+                            }
+                        ) {
+                            Text("Clear")
+                        }
+                    }
+                }
+            }
+
+            when (val state = updateState) {
+                is UpdateState.Idle -> {
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            scope.launch {
+                                updateState = UpdateState.Checking
+                                updateState = AppUpdater.checkForUpdate(settings.githubToken)
+                            }
+                        }
+                    ) {
+                        Text("Check for Updates")
+                    }
+                }
+
+                is UpdateState.Checking -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Checking GitHub for new version...", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                is UpdateState.UpToDate -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(20.dp))
+                        Text("You're up to date (v${state.currentVersion})", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            scope.launch {
+                                updateState = UpdateState.Checking
+                                updateState = AppUpdater.checkForUpdate(settings.githubToken)
+                            }
+                        }
+                    ) {
+                        Text("Check Again")
+                    }
+                }
+
+                is UpdateState.Available -> {
+                    Text(
+                        "Update available: v${state.manifest.versionName} (build ${state.manifest.versionCode})",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (state.manifest.releaseNotes.isNotBlank()) {
+                        Text(state.manifest.releaseNotes, style = MaterialTheme.typography.bodySmall)
+                    }
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            scope.launch {
+                                updateState = UpdateState.Downloading(state.manifest, 0f)
+                                val result = AppUpdater.downloadUpdate(
+                                    context = context,
+                                    manifest = state.manifest,
+                                    githubToken = settings.githubToken,
+                                    onProgress = { pct ->
+                                        updateState = UpdateState.Downloading(state.manifest, pct)
+                                    }
+                                )
+                                updateState = result
+                                if (result is UpdateState.ReadyToInstall) {
+                                    AppUpdater.launchInstall(context, result.apkFile)
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Download & Install v${state.manifest.versionName}")
+                    }
+                }
+
+                is UpdateState.Downloading -> {
+                    Text(
+                        "Downloading v${state.manifest.versionName}... ${(state.progress * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    LinearProgressIndicator(
+                        progress = { state.progress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                is UpdateState.ReadyToInstall -> {
+                    Text(
+                        "v${state.manifest.versionName} downloaded & verified!",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF2E7D32)
+                    )
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { AppUpdater.launchInstall(context, state.apkFile) }
+                    ) {
+                        Text("Install Update Now")
+                    }
+                }
+
+                is UpdateState.Error -> {
+                    Text(
+                        state.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            scope.launch {
+                                updateState = UpdateState.Checking
+                                updateState = AppUpdater.checkForUpdate(settings.githubToken)
+                            }
+                        }
+                    ) {
+                        Text("Retry Check")
+                    }
+                }
             }
         }
     }
@@ -878,7 +1098,7 @@ private fun StyleAndPrivacyTab(
                     Spacer(Modifier.width(8.dp))
                     Text("Privacy & Safety Guarantee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                Text("• No INTERNET permission: Android enforces at the OS level that this app cannot send or receive network traffic.", style = MaterialTheme.typography.bodySmall)
+                Text("• On-demand network only: INTERNET is used exclusively when you tap Check/Download Update to contact api.github.com (with SHA-256 verification). Zero background requests.", style = MaterialTheme.typography.bodySmall)
                 Text("• Zero analytics, ads, trackers, or third-party SDKs.", style = MaterialTheme.typography.bodySmall)
                 Text("• All configuration is stored locally on-device with cloud auto-backup disabled.", style = MaterialTheme.typography.bodySmall)
                 Text("• Optional Accessibility service sets canRetrieveWindowContent=\"false\" so it can never inspect screen text or passwords.", style = MaterialTheme.typography.bodySmall)

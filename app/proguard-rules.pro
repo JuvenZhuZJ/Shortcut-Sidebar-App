@@ -14,3 +14,10 @@
 -keepclasseswithmembers class com.juvenzhu.shortcutsidebar.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.juvenzhu.shortcutsidebar.update.**$$serializer { *; }
+-keepclassmembers class com.juvenzhu.shortcutsidebar.update.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.juvenzhu.shortcutsidebar.update.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}

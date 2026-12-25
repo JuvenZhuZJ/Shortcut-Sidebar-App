@@ -124,7 +124,9 @@ data class SidebarSettings(
     val panelOpacity: Float = 0.90f,
     val iconSizeDp: Int = 46,
     val rightEdge: EdgeConfig = EdgeConfig(side = EdgeSide.RIGHT, enabled = true),
-    val leftEdge: EdgeConfig = EdgeConfig(side = EdgeSide.LEFT, enabled = false)
+    val leftEdge: EdgeConfig = EdgeConfig(side = EdgeSide.LEFT, enabled = false),
+    /** Optional read-only GitHub token for checking updates when the repo is private */
+    val githubToken: String = ""
 ) {
     fun edge(side: EdgeSide): EdgeConfig = if (side == EdgeSide.LEFT) leftEdge else rightEdge
 

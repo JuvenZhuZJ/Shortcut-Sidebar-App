@@ -4,9 +4,12 @@
 
     <!--
         PRIVACY GUARANTEE:
-        This app intentionally does NOT declare android.permission.INTERNET or
-        android.permission.ACCESS_NETWORK_STATE. It is strictly offline.
+        INTERNET is used strictly on-demand when the user taps "Check for Updates" or
+        "Download Update" to fetch releases from api.github.com. Zero background calls,
+        zero analytics, zero ads.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Required for drawing the edge handle and sidebar panel above other apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -86,6 +89,17 @@
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- FileProvider for launching Android's package installer on downloaded update APKs -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>

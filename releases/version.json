@@ -1,0 +1,7 @@
+{
+  "versionCode": 2,
+  "versionName": "0.2.0-prototype",
+  "apkPath": "releases/ShortcutSidebar-latest.apk",
+  "sha256": "c0741641186e5015785f9ab2ba41ab75aa2bc1f3c7e62d2b002667ec5f58330b",
+  "releaseNotes": "Added in-app GitHub updater with live progress & SHA-256 verification, plus a one-tap App Info button for Pixel Restricted Settings."
+}
