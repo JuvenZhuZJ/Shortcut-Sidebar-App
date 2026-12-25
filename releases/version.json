@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "0.5.0-prototype",
+  "versionCode": 6,
+  "versionName": "0.5.1-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "a1a62fd225bf07c31866d22c8d03eb8689ea2d7e50a0ddab2723e09857675bb8",
-  "releaseNotes": "Top/Bottom RangeSlider for edge trigger zone, Stay-Open vs. Release-to-Close option, Radial Pie hover-hold Shortcut Set switching (move away to revert), independent styling per layout (Grid/Dock/Radial), foldable Home Permissions with calm icons, hidden Privacy banner, and cleaner App Updates card."
+  "sha256": "c04635a7aa1b1e140decfda83ad09def9931204c94abd515fb4263e866a80500",
+  "releaseNotes": "• Fixed sidebar becoming unresponsive after an in-place app update (auto-restarts on MY_PACKAGE_REPLACED)\n• Added automatic service self-heal whenever the app opens or resumes\n• Formatted in-app release notes as bullet points"
 }

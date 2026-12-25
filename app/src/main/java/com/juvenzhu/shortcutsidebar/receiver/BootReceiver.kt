@@ -13,14 +13,18 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-            return
-        }
+        val isBoot = action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_LOCKED_BOOT_COMPLETED
+        val isPackageReplaced = action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (!isBoot && !isPackageReplaced) return
+
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val settings = SettingsRepository.getInstance(context).getSettings()
-                if (settings.startOnBoot && settings.serviceEnabled && PermissionHelper.hasOverlayPermission(context)) {
+                val shouldStart = settings.serviceEnabled &&
+                    PermissionHelper.hasOverlayPermission(context) &&
+                    (isPackageReplaced || settings.startOnBoot)
+                if (shouldStart) {
                     SidebarOverlayService.start(context)
                 }
             } finally {

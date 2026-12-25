@@ -79,7 +79,7 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Boot Receiver to restart overlay on reboot -->
+        <!-- Boot & App Update Receiver to restart overlay on reboot or after in-place APK update -->
         <receiver
             android:name=".receiver.BootReceiver"
             android:enabled="true"
@@ -87,6 +87,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
