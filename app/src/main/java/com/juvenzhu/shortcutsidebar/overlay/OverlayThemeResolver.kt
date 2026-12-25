@@ -6,7 +6,7 @@ import android.graphics.Color
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import com.juvenzhu.shortcutsidebar.data.SidebarSettings
+import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
 import com.juvenzhu.shortcutsidebar.data.VisualThemeMode
 
 data class OverlayPalette(
@@ -21,12 +21,12 @@ data class OverlayPalette(
 
 object OverlayThemeResolver {
 
-    fun resolve(context: Context, settings: SidebarSettings): OverlayPalette {
+    fun resolve(context: Context, style: LayoutStyleConfig): OverlayPalette {
         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val alpha = (settings.panelOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
+        val alpha = (style.panelOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
 
-        return when (settings.visualTheme) {
+        return when (style.visualTheme) {
             VisualThemeMode.MATERIAL_YOU -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val bgBase = ContextCompat.getColor(
@@ -59,9 +59,9 @@ object OverlayThemeResolver {
             }
             VisualThemeMode.DARK_GLASS -> resolveDarkGlass(alpha)
             VisualThemeMode.CUSTOM -> {
-                val baseRgb = (settings.customBgColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
-                val cardRgb = (settings.customCardColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
-                val accentRgb = (settings.customAccentColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
+                val baseRgb = (style.customBgColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
+                val cardRgb = (style.customCardColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
+                val accentRgb = (style.customAccentColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
                 val luminance = ColorUtils.calculateLuminance(baseRgb)
                 val isLightBg = luminance > 0.5
                 val text = if (isLightBg) Color.parseColor("#14171F") else Color.parseColor("#F5F7FA")

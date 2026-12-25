@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "0.4.0-prototype",
+  "versionCode": 5,
+  "versionName": "0.5.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "88ecf8854827b4244219dd0d236d8fd66e9715e86d66e2f01013630e38963f2f",
-  "releaseNotes": "Top-level Shortcut Sets with per-app auto-switch scenarios, Left & Right edge setting sync, real app/toggle/system icons (no package IDs), and full Grid + Radial color/shape customization with live preview."
+  "sha256": "a1a62fd225bf07c31866d22c8d03eb8689ea2d7e50a0ddab2723e09857675bb8",
+  "releaseNotes": "Top/Bottom RangeSlider for edge trigger zone, Stay-Open vs. Release-to-Close option, Radial Pie hover-hold Shortcut Set switching (move away to revert), independent styling per layout (Grid/Dock/Radial), foldable Home Permissions with calm icons, hidden Privacy banner, and cleaner App Updates card."
 }

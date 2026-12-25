@@ -33,7 +33,8 @@ object SidebarPanelFactory {
         items: List<ShortcutItem>,
         setName: String,
         isAutoScenario: Boolean,
-        settings: SidebarSettings,
+        style: com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig,
+        hapticFeedback: Boolean,
         palette: OverlayPalette,
         recentApps: List<InstalledAppInfo>,
         onItemClicked: (ShortcutItem) -> Unit,
@@ -50,7 +51,7 @@ object SidebarPanelFactory {
         }
 
         val isSlim = edge.layoutStyle == SidebarLayoutStyle.SLIM_DOCK
-        val panelRadius = dp(settings.panelCornerRadiusDp.coerceIn(8, 32)).toFloat()
+        val panelRadius = dp(style.cornerRadiusDp.coerceIn(8, 32)).toFloat()
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -88,7 +89,7 @@ object SidebarPanelFactory {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(4), 0, dp(4), dp(8))
                     setOnClickListener {
-                        if (settings.hapticFeedback) {
+                        if (hapticFeedback) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
                         renderItems(items, null)
@@ -176,9 +177,9 @@ object SidebarPanelFactory {
                             context = context,
                             item = shortcut,
                             palette = palette,
-                            iconSizeDp = settings.iconSizeDp,
+                            iconSizeDp = style.iconSizeDp,
                             showLabel = !isSlim,
-                            hapticEnabled = settings.hapticFeedback
+                            hapticEnabled = hapticFeedback
                         ) {
                             onRecentAppClicked(app)
                         }
@@ -217,9 +218,9 @@ object SidebarPanelFactory {
                             context = context,
                             item = item,
                             palette = palette,
-                            iconSizeDp = settings.iconSizeDp,
+                            iconSizeDp = style.iconSizeDp,
                             showLabel = !isSlim,
-                            hapticEnabled = settings.hapticFeedback
+                            hapticEnabled = hapticFeedback
                         ) {
                             if (item is ShortcutItem.FolderShortcut) {
                                 renderItems(item.items, item.label)

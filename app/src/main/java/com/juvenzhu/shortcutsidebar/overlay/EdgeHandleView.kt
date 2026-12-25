@@ -155,7 +155,7 @@ class EdgeHandleView(
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
                         onOpenSwiped(edgeConfig, event.rawY)
-                        if (edgeConfig.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
+                        if (edgeConfig.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edgeConfig.stayOpenOnRelease) {
                             forwardingRadialDrag = true
                             onRadialDragMove(event.rawX, event.rawY)
                         }

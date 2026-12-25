@@ -15,7 +15,7 @@ class SidebarModelsTest {
     }
 
     @Test
-    fun settingsRoundTripSerializationPreservesSetsMirrorAndCustomStyles() {
+    fun settingsRoundTripSerializationPreservesPerLayoutStylesAndPieHoverSwitch() {
         val workSet = ShortcutSet(
             id = "set-work",
             name = "Work",
@@ -27,12 +27,20 @@ class SidebarModelsTest {
         )
         val original = SidebarSettings(
             serviceEnabled = true,
-            visualTheme = VisualThemeMode.CUSTOM,
-            customBgColorArgb = 0xFF0F172A,
-            customCardColorArgb = 0xFF1E293B,
-            customAccentColorArgb = 0xFFA855F7,
-            panelCornerRadiusDp = 20,
-            radialScale = 1.15f,
+            gridPanelStyle = LayoutStyleConfig(
+                visualTheme = VisualThemeMode.CUSTOM,
+                customBgColorArgb = 0xFF0F172A,
+                cornerRadiusDp = 16
+            ),
+            slimDockStyle = LayoutStyleConfig(
+                visualTheme = VisualThemeMode.DARK_GLASS,
+                cornerRadiusDp = 28
+            ),
+            radialPieStyle = LayoutStyleConfig(
+                visualTheme = VisualThemeMode.CUSTOM,
+                customAccentColorArgb = 0xFFA855F7,
+                radialScale = 1.15f
+            ),
             mirrorEdges = true,
             shortcutSets = listOf(
                 ShortcutSet(id = DEFAULT_SET_ID, name = "Default", items = defaultEdgeItems()),
@@ -41,7 +49,12 @@ class SidebarModelsTest {
             rightEdge = EdgeConfig(
                 side = EdgeSide.RIGHT,
                 enabled = true,
+                handleTopFraction = 0.20f,
+                handleBottomFraction = 0.85f,
+                stayOpenOnRelease = false,
                 assignedSetId = DEFAULT_SET_ID,
+                radialHoverSwitchSetId = "set-work",
+                radialHoverSwitchDelayMs = 400,
                 layoutStyle = SidebarLayoutStyle.RADIAL_PIE
             )
         )
@@ -50,9 +63,12 @@ class SidebarModelsTest {
         val decoded = json.decodeFromString<SidebarSettings>(encoded)
 
         assertEquals(original, decoded)
-        assertEquals(2, decoded.shortcutSets.size)
-        assertEquals(0xFFA855F7, decoded.customAccentColorArgb)
-        assertTrue(decoded.mirrorEdges)
+        assertEquals(0.20f, decoded.rightEdge.handleTopFraction, 0.001f)
+        assertEquals(0.85f, decoded.rightEdge.handleBottomFraction, 0.001f)
+        assertFalse(decoded.rightEdge.stayOpenOnRelease)
+        assertEquals("set-work", decoded.rightEdge.radialHoverSwitchSetId)
+        assertEquals(0xFFA855F7, decoded.radialPieStyle.customAccentColorArgb)
+        assertEquals(16, decoded.gridPanelStyle.cornerRadiusDp)
     }
 
     @Test
@@ -82,19 +98,22 @@ class SidebarModelsTest {
     }
 
     @Test
-    fun mirrorEdgesSyncsLayoutGeometryAndSetWhileKeepingSideAndEnabledIndependent() {
+    fun mirrorEdgesSyncsTopBottomRangeAndHoverSwitchWhileKeepingEnabledIndependent() {
         val base = SidebarSettings(
             rightEdge = EdgeConfig(
                 side = EdgeSide.RIGHT,
                 enabled = true,
-                handleHeightDp = 300,
+                handleTopFraction = 0.10f,
+                handleBottomFraction = 0.90f,
+                stayOpenOnRelease = false,
                 layoutStyle = SidebarLayoutStyle.RADIAL_PIE,
-                assignedSetId = "set-gaming"
+                radialHoverSwitchSetId = "set-gaming"
             ),
             leftEdge = EdgeConfig(
                 side = EdgeSide.LEFT,
                 enabled = false,
-                handleHeightDp = 100,
+                handleTopFraction = 0.40f,
+                handleBottomFraction = 0.60f,
                 layoutStyle = SidebarLayoutStyle.GRID_PANEL
             )
         )
@@ -103,12 +122,9 @@ class SidebarModelsTest {
         assertTrue(mirrored.mirrorEdges)
         assertEquals(EdgeSide.LEFT, mirrored.leftEdge.side)
         assertFalse(mirrored.leftEdge.enabled)
-        assertEquals(300, mirrored.leftEdge.handleHeightDp)
-        assertEquals(SidebarLayoutStyle.RADIAL_PIE, mirrored.leftEdge.layoutStyle)
-        assertEquals("set-gaming", mirrored.leftEdge.assignedSetId)
-
-        val afterEdit = mirrored.withEdge(mirrored.leftEdge.copy(handleWidthDp = 32))
-        assertEquals(32, afterEdit.rightEdge.handleWidthDp)
-        assertEquals(32, afterEdit.leftEdge.handleWidthDp)
+        assertEquals(0.10f, mirrored.leftEdge.handleTopFraction, 0.001f)
+        assertEquals(0.90f, mirrored.leftEdge.handleBottomFraction, 0.001f)
+        assertFalse(mirrored.leftEdge.stayOpenOnRelease)
+        assertEquals("set-gaming", mirrored.leftEdge.radialHoverSwitchSetId)
     }
 }

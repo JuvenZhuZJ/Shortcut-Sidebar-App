@@ -146,10 +146,11 @@ class SidebarOverlayService : Service() {
             return
         }
         val hideForLandscape = currentSettings.autoHideLandscape && isLandscape
-        val palette = OverlayThemeResolver.resolve(this, currentSettings)
 
-        syncSingleEdge(currentSettings.rightEdge, palette, hideForLandscape)
-        syncSingleEdge(currentSettings.leftEdge, palette, hideForLandscape)
+        val rightPalette = OverlayThemeResolver.resolve(this, currentSettings.styleFor(currentSettings.rightEdge.layoutStyle))
+        val leftPalette = OverlayThemeResolver.resolve(this, currentSettings.styleFor(currentSettings.leftEdge.layoutStyle))
+        syncSingleEdge(currentSettings.rightEdge, rightPalette, hideForLandscape)
+        syncSingleEdge(currentSettings.leftEdge, leftPalette, hideForLandscape)
     }
 
     private fun syncSingleEdge(edge: EdgeConfig, palette: OverlayPalette, hidden: Boolean) {
@@ -172,7 +173,14 @@ class SidebarOverlayService : Service() {
                 onOpenTapped = { cfg, rawY -> openSidebar(cfg, rawY) },
                 onOpenSwiped = { cfg, rawY -> openSidebar(cfg, rawY) },
                 onRadialDragMove = { rx, ry -> activeRadialView?.handleExternalDragMove(rx, ry) },
-                onRadialDragUp = { rx, ry -> activeRadialView?.handleExternalDragUp(rx, ry) }
+                onRadialDragUp = { rx, ry ->
+                    val radial = activeRadialView
+                    if (radial != null) {
+                        radial.handleExternalDragUp(rx, ry)
+                    } else if (!currentSettings.edge(edge.side).stayOpenOnRelease) {
+                        dismissActiveOverlay()
+                    }
+                }
             )
             runCatching {
                 windowManager.addView(view, lp)
@@ -201,10 +209,12 @@ class SidebarOverlayService : Service() {
             dm.heightPixels
         }
         val widthPx = (edge.handleWidthDp.coerceIn(8, 48) * density).toInt()
+        val topFrac = edge.handleTopFraction.coerceIn(0f, 0.99f)
+        val bottomFrac = edge.handleBottomFraction.coerceIn(topFrac + 0.01f, 1f)
+        val topY = (screenHeightPx * topFrac).toInt().coerceIn(0, screenHeightPx)
+        val bottomY = (screenHeightPx * bottomFrac).toInt().coerceIn(topY, screenHeightPx)
         val minHeightPx = (6f * density).toInt().coerceAtLeast(1)
-        val heightPx = (edge.handleHeightDp * density).toInt().coerceIn(minHeightPx, screenHeightPx)
-        val availableTravel = (screenHeightPx - heightPx).coerceAtLeast(0)
-        val topY = (availableTravel * edge.verticalPositionFraction.coerceIn(0f, 1f)).toInt()
+        val heightPx = (bottomY - topY).coerceIn(minHeightPx, screenHeightPx)
 
         return WindowManager.LayoutParams(
             widthPx,
@@ -218,13 +228,14 @@ class SidebarOverlayService : Service() {
         ).apply {
             gravity = (if (edge.side == EdgeSide.RIGHT) Gravity.END else Gravity.START) or Gravity.TOP
             x = 0
-            y = topY
+            y = topY.coerceAtMost((screenHeightPx - heightPx).coerceAtLeast(0))
         }
     }
 
     private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
         dismissActiveOverlay()
-        val palette = OverlayThemeResolver.resolve(this, currentSettings)
+        val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
+        val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
         val foregroundPkg = if (edge.enableScenarioAutoSwitch) {
             InstalledAppsProvider.getForegroundAppPackage(this)
         } else {
@@ -254,18 +265,26 @@ class SidebarOverlayService : Service() {
                     }
                 }
             }
+            val secondarySet = currentSettings.findSetById(edge.radialHoverSwitchSetId)
+                ?.takeIf { it.id != resolvedSet.id && it.items.isNotEmpty() }
+
             RadialMenuView(
                 context = this,
                 side = edge.side,
                 anchorYRaw = anchorYRaw,
-                items = combinedItems,
+                primarySetName = resolvedSet.name,
+                primaryItems = combinedItems,
+                secondarySetName = secondarySet?.name,
+                secondaryItems = secondarySet?.items.orEmpty(),
+                hoverSwitchDelayMs = edge.radialHoverSwitchDelayMs,
+                stayOpenOnRelease = edge.stayOpenOnRelease,
                 palette = palette,
-                iconSizeDp = currentSettings.iconSizeDp,
-                radialScale = currentSettings.radialScale,
+                iconSizeDp = layoutStyleConfig.iconSizeDp,
+                radialScale = layoutStyleConfig.radialScale,
                 hapticEnabled = currentSettings.hapticFeedback,
                 onItemSelected = { item ->
                     if (item is ShortcutItem.FolderShortcut) {
-                        openFolderPanel(edge, item, palette)
+                        openFolderPanel(edge, item)
                     } else {
                         dismissActiveOverlay()
                         ShortcutExecutor.execute(this, item)
@@ -280,7 +299,8 @@ class SidebarOverlayService : Service() {
                 items = resolvedSet.items,
                 setName = resolvedSet.name,
                 isAutoScenario = isAutoScenario,
-                settings = currentSettings,
+                style = layoutStyleConfig,
+                hapticFeedback = currentSettings.hapticFeedback,
                 palette = palette,
                 recentApps = recentApps,
                 onItemClicked = { item ->
@@ -298,8 +318,10 @@ class SidebarOverlayService : Service() {
         attachOverlayView(overlayView)
     }
 
-    private fun openFolderPanel(edge: EdgeConfig, folder: ShortcutItem.FolderShortcut, palette: OverlayPalette) {
+    private fun openFolderPanel(edge: EdgeConfig, folder: ShortcutItem.FolderShortcut) {
         dismissActiveOverlay()
+        val gridStyle = currentSettings.styleFor(SidebarLayoutStyle.GRID_PANEL)
+        val palette = OverlayThemeResolver.resolve(this, gridStyle)
         val folderEdge = edge.copy(
             layoutStyle = SidebarLayoutStyle.GRID_PANEL,
             showRecentApps = false
@@ -310,7 +332,8 @@ class SidebarOverlayService : Service() {
             items = folder.items,
             setName = folder.label,
             isAutoScenario = false,
-            settings = currentSettings,
+            style = gridStyle,
+            hapticFeedback = currentSettings.hapticFeedback,
             palette = palette,
             recentApps = emptyList(),
             onItemClicked = { item ->

@@ -16,23 +16,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,28 +47,34 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
+import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
 import com.juvenzhu.shortcutsidebar.data.SidebarSettings
 import com.juvenzhu.shortcutsidebar.data.VisualThemeMode
+import com.juvenzhu.shortcutsidebar.overlay.OverlayPalette
 import com.juvenzhu.shortcutsidebar.overlay.OverlayThemeResolver
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StyleAndPrivacyTab(
     settings: SidebarSettings,
     onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
 ) {
     val context = LocalContext.current
-    val palette = remember(
-        settings.visualTheme,
-        settings.customBgColorArgb,
-        settings.customCardColorArgb,
-        settings.customAccentColorArgb,
-        settings.panelOpacity
-    ) {
-        OverlayThemeResolver.resolve(context, settings)
+    var selectedLayout by remember { mutableStateOf(SidebarLayoutStyle.GRID_PANEL) }
+    val layoutStyle = settings.styleFor(selectedLayout)
+
+    val palette = remember(layoutStyle) {
+        OverlayThemeResolver.resolve(context, layoutStyle)
+    }
+
+    fun updateStyle(transform: (LayoutStyleConfig) -> LayoutStyleConfig) {
+        onUpdateSettings { current ->
+            current.withStyle(selectedLayout, transform(current.styleFor(selectedLayout)))
+        }
     }
 
     val bgSwatches = listOf(
@@ -87,150 +97,58 @@ fun StyleAndPrivacyTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Live Preview Card (Grid Side Panel + Radial / Pie Menu)
+        // 3-Way Separate Layout Selector
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            val labels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
+            SidebarLayoutStyle.entries.forEachIndexed { idx, style ->
+                SegmentedButton(
+                    selected = selectedLayout == style,
+                    onClick = { selectedLayout = style },
+                    shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
+                ) {
+                    Text(labels[idx], maxLines = 1)
+                }
+            }
+        }
+
+        // Dedicated Live Preview for the Selected Layout
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Live Preview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Text(
+                    "${selectedLayout.displayName} Preview",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(152.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF0E1218)),
+                    contentAlignment = Alignment.CenterEnd
                 ) {
-                    // Mini Grid Panel Preview
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(132.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF0E1218)),
-                            contentAlignment = Alignment.CenterEnd
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .padding(end = 10.dp)
-                                    .clip(RoundedCornerShape((settings.panelCornerRadiusDp * 0.6f).dp))
-                                    .background(Color(palette.panelBackground))
-                                    .border(
-                                        1.dp,
-                                        Color(palette.borderColor),
-                                        RoundedCornerShape((settings.panelCornerRadiusDp * 0.6f).dp)
-                                    )
-                                    .padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                repeat(2) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        repeat(3) { idx ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color(palette.cardBackground)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(10.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            if (idx == 0) Color(palette.accentColor)
-                                                            else Color(palette.textColor).copy(alpha = 0.65f)
-                                                        )
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text("Grid Side Panel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    // Mini Radial / Pie Menu Preview
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(132.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF0E1218))
-                        ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val anchorX = size.width
-                                val anchorY = size.height / 2f
-                                val baseR = (size.height * 0.44f) * settings.radialScale.coerceIn(0.8f, 1.25f)
-                                drawArc(
-                                    color = Color(palette.panelBackground),
-                                    startAngle = 90f,
-                                    sweepAngle = 180f,
-                                    useCenter = true,
-                                    topLeft = Offset(anchorX - baseR, anchorY - baseR),
-                                    size = Size(baseR * 2f, baseR * 2f)
-                                )
-                                drawArc(
-                                    color = Color(palette.borderColor),
-                                    startAngle = 90f,
-                                    sweepAngle = 180f,
-                                    useCenter = false,
-                                    topLeft = Offset(anchorX - baseR, anchorY - baseR),
-                                    size = Size(baseR * 2f, baseR * 2f),
-                                    style = Stroke(width = 2.dp.toPx())
-                                )
-                                val nodeDist = baseR * 0.68f
-                                val angles = listOf(125.0, 160.0, 200.0, 235.0)
-                                angles.forEachIndexed { idx, deg ->
-                                    val rad = Math.toRadians(deg)
-                                    val cx = anchorX + (nodeDist * cos(rad)).toFloat()
-                                    val cy = anchorY + (nodeDist * sin(rad)).toFloat()
-                                    val isHighlighted = idx == 1
-                                    drawCircle(
-                                        color = if (isHighlighted) Color(palette.accentColor).copy(alpha = 0.35f) else Color(palette.cardBackground),
-                                        radius = 12.dp.toPx(),
-                                        center = Offset(cx, cy)
-                                    )
-                                    if (isHighlighted) {
-                                        drawCircle(
-                                            color = Color(palette.accentColor),
-                                            radius = 12.dp.toPx(),
-                                            center = Offset(cx, cy),
-                                            style = Stroke(width = 2.dp.toPx())
-                                        )
-                                    }
-                                    drawCircle(
-                                        color = Color(palette.textColor).copy(alpha = 0.75f),
-                                        radius = 4.dp.toPx(),
-                                        center = Offset(cx, cy)
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text("Radial / Pie Menu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when (selectedLayout) {
+                        SidebarLayoutStyle.GRID_PANEL -> GridPanelPreview(layoutStyle, palette)
+                        SidebarLayoutStyle.SLIM_DOCK -> SlimDockPreview(layoutStyle, palette)
+                        SidebarLayoutStyle.RADIAL_PIE -> RadialPiePreview(layoutStyle, palette)
                     }
                 }
             }
         }
 
-        // Theme & Colors Card
+        // Theme & Colors Card (independent per layout)
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Colors & Theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
                 VisualThemeMode.entries.forEach { mode ->
-                    val selected = settings.visualTheme == mode
+                    val selected = layoutStyle.visualTheme == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .clickable { onUpdateSettings { it.copy(visualTheme = mode) } }
+                            .clickable { updateStyle { it.copy(visualTheme = mode) } }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -243,90 +161,196 @@ fun StyleAndPrivacyTab(
 
                 HorizontalDivider()
 
-                // Picking any custom color swatch automatically switches to CUSTOM mode
                 ColorSwatchRow(
-                    title = "Panel & Radial Background Color",
+                    title = "Background Color",
                     swatches = bgSwatches,
-                    selectedHex = settings.customBgColorArgb,
+                    selectedHex = layoutStyle.customBgColorArgb,
                     onSelect = { hex ->
-                        onUpdateSettings {
-                            it.copy(visualTheme = VisualThemeMode.CUSTOM, customBgColorArgb = hex)
-                        }
+                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customBgColorArgb = hex) }
                     }
                 )
 
                 ColorSwatchRow(
-                    title = "Tile / Radial Node Surface Color",
+                    title = if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) "Icon Node Color" else "Tile Surface Color",
                     swatches = cardSwatches,
-                    selectedHex = settings.customCardColorArgb,
+                    selectedHex = layoutStyle.customCardColorArgb,
                     onSelect = { hex ->
-                        onUpdateSettings {
-                            it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex)
-                        }
+                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex) }
                     }
                 )
 
                 ColorSwatchRow(
-                    title = "Accent, Highlight Ring & Handle Color",
+                    title = "Accent, Highlight & Handle Color",
                     swatches = accentSwatches,
-                    selectedHex = settings.customAccentColorArgb,
+                    selectedHex = layoutStyle.customAccentColorArgb,
                     onSelect = { hex ->
-                        onUpdateSettings {
-                            it.copy(visualTheme = VisualThemeMode.CUSTOM, customAccentColorArgb = hex)
-                        }
+                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customAccentColorArgb = hex) }
                     }
                 )
             }
         }
 
-        // Shape & Sizing Card
+        // Shape & Sizing Card (tailored to selected layout)
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Layout Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Size & Shape", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 
                 StyleSlider(
-                    label = "Panel & Radial Opacity (${(settings.panelOpacity * 100).roundToInt()}%)",
-                    value = settings.panelOpacity,
+                    label = "Opacity (${(layoutStyle.panelOpacity * 100).roundToInt()}%)",
+                    value = layoutStyle.panelOpacity,
                     range = 0.35f..1.0f,
-                    onChange = { v -> onUpdateSettings { it.copy(panelOpacity = v) } }
+                    onChange = { v -> updateStyle { it.copy(panelOpacity = v) } }
                 )
+
+                if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) {
+                    StyleSlider(
+                        label = "Radial Arc Size (${(layoutStyle.radialScale * 100).roundToInt()}%)",
+                        value = layoutStyle.radialScale,
+                        range = 0.80f..1.25f,
+                        onChange = { v -> updateStyle { it.copy(radialScale = v) } }
+                    )
+                } else {
+                    StyleSlider(
+                        label = "Corner Roundness (${layoutStyle.cornerRadiusDp} dp)",
+                        value = layoutStyle.cornerRadiusDp.toFloat(),
+                        range = 8f..32f,
+                        onChange = { v -> updateStyle { it.copy(cornerRadiusDp = v.roundToInt()) } }
+                    )
+                }
+
                 StyleSlider(
-                    label = "Grid / Dock Corner Roundness (${settings.panelCornerRadiusDp} dp)",
-                    value = settings.panelCornerRadiusDp.toFloat(),
-                    range = 8f..32f,
-                    onChange = { v -> onUpdateSettings { it.copy(panelCornerRadiusDp = v.roundToInt()) } }
-                )
-                StyleSlider(
-                    label = "Radial / Pie Menu Size (${(settings.radialScale * 100).roundToInt()}%)",
-                    value = settings.radialScale,
-                    range = 0.80f..1.25f,
-                    onChange = { v -> onUpdateSettings { it.copy(radialScale = v) } }
-                )
-                StyleSlider(
-                    label = "Shortcut Icon Size (${settings.iconSizeDp} dp)",
-                    value = settings.iconSizeDp.toFloat(),
+                    label = "Icon Size (${layoutStyle.iconSizeDp} dp)",
+                    value = layoutStyle.iconSizeDp.toFloat(),
                     range = 36f..56f,
-                    onChange = { v -> onUpdateSettings { it.copy(iconSizeDp = v.roundToInt()) } }
+                    onChange = { v -> updateStyle { it.copy(iconSizeDp = v.roundToInt()) } }
                 )
             }
         }
+    }
+}
 
-        // Privacy Guarantee Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Privacy & Safety Guarantee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+@Composable
+private fun GridPanelPreview(style: LayoutStyleConfig, palette: OverlayPalette) {
+    val radius = (style.cornerRadiusDp * 0.65f).dp
+    Column(
+        modifier = Modifier
+            .padding(end = 16.dp)
+            .clip(RoundedCornerShape(radius))
+            .background(Color(palette.panelBackground))
+            .border(1.dp, Color(palette.borderColor), RoundedCornerShape(radius))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        repeat(2) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) { col ->
+                    Box(
+                        modifier = Modifier
+                            .size((style.iconSizeDp * 0.65f).dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(palette.cardBackground)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (row == 0 && col == 0) Color(palette.accentColor)
+                                    else Color(palette.textColor).copy(alpha = 0.68f)
+                                )
+                        )
+                    }
                 }
-                Text("• On-demand network only: INTERNET is used exclusively when you tap Check/Download Update to contact api.github.com (with SHA-256 verification). Zero background requests.", style = MaterialTheme.typography.bodySmall)
-                Text("• Zero analytics, ads, trackers, or third-party SDKs.", style = MaterialTheme.typography.bodySmall)
-                Text("• All configuration is stored locally on-device with cloud auto-backup disabled.", style = MaterialTheme.typography.bodySmall)
-                Text("• Optional Accessibility service sets canRetrieveWindowContent=\"false\" so it can never inspect screen text or passwords.", style = MaterialTheme.typography.bodySmall)
             }
+        }
+    }
+}
+
+@Composable
+private fun SlimDockPreview(style: LayoutStyleConfig, palette: OverlayPalette) {
+    val radius = (style.cornerRadiusDp * 0.65f).dp
+    Column(
+        modifier = Modifier
+            .padding(end = 14.dp)
+            .clip(RoundedCornerShape(radius))
+            .background(Color(palette.panelBackground))
+            .border(1.dp, Color(palette.borderColor), RoundedCornerShape(radius))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        repeat(4) { idx ->
+            Box(
+                modifier = Modifier
+                    .size((style.iconSizeDp * 0.56f).dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(palette.cardBackground)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (idx == 1) Color(palette.accentColor)
+                            else Color(palette.textColor).copy(alpha = 0.68f)
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val anchorX = size.width
+        val anchorY = size.height / 2f
+        val baseR = (size.height * 0.44f) * style.radialScale.coerceIn(0.8f, 1.25f)
+        drawArc(
+            color = Color(palette.panelBackground),
+            startAngle = 90f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(anchorX - baseR, anchorY - baseR),
+            size = Size(baseR * 2f, baseR * 2f)
+        )
+        drawArc(
+            color = Color(palette.borderColor),
+            startAngle = 90f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(anchorX - baseR, anchorY - baseR),
+            size = Size(baseR * 2f, baseR * 2f),
+            style = Stroke(width = 2.dp.toPx())
+        )
+        val nodeDist = baseR * 0.68f
+        val nodeR = (style.iconSizeDp * 0.28f).dp.toPx()
+        val angles = listOf(120.0, 155.0, 195.0, 235.0)
+        angles.forEachIndexed { idx, deg ->
+            val rad = Math.toRadians(deg)
+            val cx = anchorX + (nodeDist * cos(rad)).toFloat()
+            val cy = anchorY + (nodeDist * sin(rad)).toFloat()
+            val isHighlighted = idx == 1
+            drawCircle(
+                color = if (isHighlighted) Color(palette.accentColor).copy(alpha = 0.35f) else Color(palette.cardBackground),
+                radius = nodeR,
+                center = Offset(cx, cy)
+            )
+            if (isHighlighted) {
+                drawCircle(
+                    color = Color(palette.accentColor),
+                    radius = nodeR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+            drawCircle(
+                color = Color(palette.textColor).copy(alpha = 0.78f),
+                radius = nodeR * 0.36f,
+                center = Offset(cx, cy)
+            )
         }
     }
 }

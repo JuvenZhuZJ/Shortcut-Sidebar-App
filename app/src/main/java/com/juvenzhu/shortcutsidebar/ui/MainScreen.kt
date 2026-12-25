@@ -39,29 +39,26 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -318,68 +315,102 @@ private fun HomeTab(
             }
         }
 
-        // Permissions Hub
+        // Collapsible Permissions Hub (folded by default to keep Home clean)
+        var permissionsExpanded by remember { mutableStateOf(false) }
+        val activePermsCount = listOf(
+            permissions.overlayGranted,
+            permissions.notificationsGranted,
+            permissions.batteryUnrestricted,
+            permissions.usageStatsGranted,
+            permissions.accessibilityEnabled
+        ).count { it }
+
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-
-                PermissionRow(
-                    title = "Display over other apps (Required)",
-                    subtitle = "Draws the edge handle & sidebar panel on top of other apps",
-                    granted = permissions.overlayGranted,
-                    actionLabel = "Grant",
-                    onAction = { context.startActivity(PermissionHelper.overlaySettingsIntent(context)) }
-                )
-                if (!permissions.overlayGranted) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { permissionsExpanded = !permissionsExpanded },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Permissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = "Blocked by Restricted Settings? Tap App Info → ⋮ → Allow restricted settings.",
+                            text = if (permissions.overlayGranted) {
+                                "Ready · $activePermsCount of 5 enabled (tap to configure)"
+                            } else {
+                                "Tap to grant Display over other apps"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(
-                            onClick = { context.startActivity(PermissionHelper.appDetailsSettingsIntent(context)) }
+                    }
+                    Icon(
+                        imageVector = if (permissionsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (permissionsExpanded) "Collapse" else "Expand"
+                    )
+                }
+
+                if (permissionsExpanded) {
+                    HorizontalDivider()
+                    PermissionRow(
+                        title = "Display over other apps (Required)",
+                        subtitle = "Draws the edge handle & sidebar panel on top of other apps",
+                        granted = permissions.overlayGranted,
+                        actionLabel = "Grant",
+                        onAction = { context.startActivity(PermissionHelper.overlaySettingsIntent(context)) }
+                    )
+                    if (!permissions.overlayGranted) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("App Info")
+                            Text(
+                                text = "Blocked by Restricted Settings? Tap App Info → ⋮ → Allow restricted settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = { context.startActivity(PermissionHelper.appDetailsSettingsIntent(context)) }
+                            ) {
+                                Text("App Info")
+                            }
                         }
                     }
+                    HorizontalDivider()
+                    PermissionRow(
+                        title = "Notification (Recommended)",
+                        subtitle = "Silent low-priority status notification keeps the service alive",
+                        granted = permissions.notificationsGranted,
+                        actionLabel = "Allow",
+                        onAction = onRequestNotification
+                    )
+                    HorizontalDivider()
+                    PermissionRow(
+                        title = "Unrestricted Battery (Optional)",
+                        subtitle = "Prevents Pixel battery optimization from pausing the sidebar",
+                        granted = permissions.batteryUnrestricted,
+                        actionLabel = "Settings",
+                        onAction = { context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent(context)) }
+                    )
+                    HorizontalDivider()
+                    PermissionRow(
+                        title = "Usage Access (Optional)",
+                        subtitle = "For Recent Apps and per-app Shortcut Set auto-switching",
+                        granted = permissions.usageStatsGranted,
+                        actionLabel = "Configure",
+                        onAction = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
+                    )
+                    HorizontalDivider()
+                    PermissionRow(
+                        title = "Accessibility Actions (Optional)",
+                        subtitle = "For Back / Home / Lock / Screenshot (screen reading disabled)",
+                        granted = permissions.accessibilityEnabled,
+                        actionLabel = "Configure",
+                        onAction = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
+                    )
                 }
-                HorizontalDivider()
-                PermissionRow(
-                    title = "Notification (Recommended)",
-                    subtitle = "Silent low-priority status notification keeps the service alive",
-                    granted = permissions.notificationsGranted,
-                    actionLabel = "Allow",
-                    onAction = onRequestNotification
-                )
-                HorizontalDivider()
-                PermissionRow(
-                    title = "Unrestricted Battery (Recommended)",
-                    subtitle = "Prevents Pixel battery optimization from killing the sidebar",
-                    granted = permissions.batteryUnrestricted,
-                    actionLabel = "Settings",
-                    onAction = { context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent(context)) }
-                )
-                HorizontalDivider()
-                PermissionRow(
-                    title = "Usage Access (Optional)",
-                    subtitle = "Only needed if you turn on Recent Apps inside an edge",
-                    granted = permissions.usageStatsGranted,
-                    actionLabel = "Configure",
-                    onAction = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
-                )
-                HorizontalDivider()
-                PermissionRow(
-                    title = "Accessibility Actions (Optional)",
-                    subtitle = "Only for Back / Home / Lock / Screenshot. Screen reading is disabled.",
-                    granted = permissions.accessibilityEnabled,
-                    actionLabel = "Configure",
-                    onAction = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
-                )
             }
         }
 
@@ -414,9 +445,6 @@ private fun AppUpdateCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                TextButton(onClick = { showTokenConfig = !showTokenConfig }) {
-                    Text(if (settings.githubToken.isNotBlank()) "Token ✓" else "Token")
                 }
             }
 
@@ -561,16 +589,21 @@ private fun AppUpdateCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            scope.launch {
-                                updateState = UpdateState.Checking
-                                updateState = AppUpdater.checkForUpdate(settings.githubToken)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    updateState = UpdateState.Checking
+                                    updateState = AppUpdater.checkForUpdate(settings.githubToken)
+                                }
                             }
+                        ) {
+                            Text("Retry Check")
                         }
-                    ) {
-                        Text("Retry Check")
+                        TextButton(onClick = { showTokenConfig = !showTokenConfig }) {
+                            Text("Private Repo Token")
+                        }
                     }
                 }
             }
@@ -731,45 +764,94 @@ private fun EdgesTab(
                         )
                     }
                 }
+
+                HorizontalDivider()
+
+                SwitchRow(
+                    title = "Keep Open After Lifting Finger",
+                    subtitle = "ON: stays on screen until you tap. OFF: releases to select or auto-folds back up immediately.",
+                    checked = edge.stayOpenOnRelease,
+                    onCheckedChange = { onUpdateEdge(edge.copy(stayOpenOnRelease = it)) }
+                )
+            }
+        }
+
+        // Radial / Pie Menu Hover-Hold Shortcut Set Switching
+        if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
+            Card(shape = RoundedCornerShape(18.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Pie Hover-Hold Set Switch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Hold your finger over an icon in the Pie Menu for the set delay to switch to another Shortcut Set. Move your finger away to return to your default set.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = edge.radialHoverSwitchSetId == null,
+                            onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = null)) },
+                            label = { Text("Off") }
+                        )
+                        sets.filter { it.id != edge.assignedSetId }.forEach { set ->
+                            FilterChip(
+                                selected = edge.radialHoverSwitchSetId == set.id,
+                                onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = set.id)) },
+                                label = { Text(set.name) }
+                            )
+                        }
+                    }
+                    if (sets.size <= 1) {
+                        Text(
+                            "Create a 2nd Shortcut Set in the Shortcuts tab to use hover-hold switching.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (edge.radialHoverSwitchSetId != null) {
+                        LabeledSlider(
+                            label = "Hover Hold Delay (${edge.radialHoverSwitchDelayMs} ms)",
+                            value = edge.radialHoverSwitchDelayMs.toFloat(),
+                            range = 200f..1200f,
+                            onChange = { ms ->
+                                val rounded = ((ms / 50f).roundToInt() * 50).coerceIn(200, 1200)
+                                onUpdateEdge(edge.copy(radialHoverSwitchDelayMs = rounded))
+                            }
+                        )
+                    }
+                }
             }
         }
 
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val maxHandleHeightDp = remember(context) {
-                    val dm = context.resources.displayMetrics
-                    val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
-                    val screenPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wm != null) {
-                        wm.currentWindowMetrics.bounds.height()
-                    } else {
-                        dm.heightPixels
-                    }
-                    (screenPx / dm.density).roundToInt().coerceAtLeast(600)
-                }
+                val topPct = (edge.handleTopFraction.coerceIn(0f, 0.99f) * 100f).roundToInt()
+                val bottomPct = (edge.handleBottomFraction.coerceIn(edge.handleTopFraction + 0.01f, 1f) * 100f).roundToInt()
 
-                Text("Edge Handle Geometry", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Edge Handle Trigger Zone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Position goes from very top (0%) to very bottom (100%), height from 6dp to full edge ($maxHandleHeightDp dp), and visibility down to 0% (invisible).",
+                    "Drag the two thumbs to set the exact top and bottom of the sidebar trigger zone (0% = very top, 100% = very bottom).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                LabeledSlider(
-                    label = "Vertical Position (${(edge.verticalPositionFraction * 100).roundToInt()}%)",
-                    value = edge.verticalPositionFraction,
-                    range = 0f..1f,
-                    onChange = { onUpdateEdge(edge.copy(verticalPositionFraction = it)) }
+                Text(
+                    text = "Top: $topPct%  ·  Bottom: $bottomPct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                LabeledSlider(
-                    label = if (edge.handleHeightDp >= maxHandleHeightDp) {
-                        "Handle Height (Full Edge · $maxHandleHeightDp dp)"
-                    } else {
-                        "Handle Height (${edge.handleHeightDp} dp)"
+                RangeSlider(
+                    value = edge.handleTopFraction.coerceIn(0f, 0.98f)..edge.handleBottomFraction.coerceIn(0.02f, 1f),
+                    onValueChange = { range ->
+                        val t = range.start.coerceIn(0f, 0.98f)
+                        val b = range.endInclusive.coerceIn((t + 0.02f).coerceAtMost(1f), 1f)
+                        onUpdateEdge(edge.copy(handleTopFraction = t, handleBottomFraction = b))
                     },
-                    value = edge.handleHeightDp.toFloat(),
-                    range = 6f..maxHandleHeightDp.toFloat(),
-                    onChange = { onUpdateEdge(edge.copy(handleHeightDp = it.roundToInt().coerceIn(6, maxHandleHeightDp))) }
+                    valueRange = 0f..1f
                 )
+
                 LabeledSlider(
                     label = "Touch Width (${edge.handleWidthDp} dp)",
                     value = edge.handleWidthDp.toFloat(),
@@ -849,9 +931,9 @@ private fun PermissionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.Warning,
+            imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (granted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+            tint = if (granted) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(10.dp))

@@ -101,17 +101,38 @@ data class ShortcutSet(
     val triggerAppPackages: List<String> = emptyList()
 )
 
+/**
+ * Independent visual style configuration for a specific sidebar layout (Grid Panel, Slim Dock, or Radial Pie).
+ */
+@Serializable
+data class LayoutStyleConfig(
+    val visualTheme: VisualThemeMode = VisualThemeMode.MATERIAL_YOU,
+    val customBgColorArgb: Long = 0xFF1C212E,
+    val customCardColorArgb: Long = 0xFF283044,
+    val customAccentColorArgb: Long = 0xFF8AB4F8,
+    val panelOpacity: Float = 0.90f,
+    val cornerRadiusDp: Int = 24,
+    val radialScale: Float = 1.0f,
+    val iconSizeDp: Int = 46
+)
+
 @Serializable
 data class EdgeConfig(
     val side: EdgeSide,
     val enabled: Boolean = true,
-    /** Normalized vertical position along screen height: 0.0f (top) .. 1.0f (bottom) */
-    val verticalPositionFraction: Float = 0.50f,
-    val handleHeightDp: Int = 128,
+    /** Top edge of the handle as a fraction of screen height: 0.0f (top) .. 0.98f */
+    val handleTopFraction: Float = 0.40f,
+    /** Bottom edge of the handle as a fraction of screen height: 0.02f .. 1.0f (bottom) */
+    val handleBottomFraction: Float = 0.60f,
     val handleWidthDp: Int = 20,
     val handleAlpha: Float = 0.45f,
     val triggerMode: TriggerMode = TriggerMode.BOTH,
     val layoutStyle: SidebarLayoutStyle = SidebarLayoutStyle.GRID_PANEL,
+    /**
+     * When true, the Pie Menu / Panel / Dock stays on screen after lifting your finger.
+     * When false, lifting your finger launches the hovered item or folds the menu back up automatically.
+     */
+    val stayOpenOnRelease: Boolean = true,
     val gridColumns: Int = 3,
     val showRecentApps: Boolean = false,
     val recentAppsCount: Int = 4,
@@ -119,6 +140,10 @@ data class EdgeConfig(
     val assignedSetId: String = DEFAULT_SET_ID,
     /** Allow per-app scenario rules to override this edge's default ShortcutSet */
     val enableScenarioAutoSwitch: Boolean = true,
+    /** Optional secondary ShortcutSet triggered when holding a finger over a Pie Menu icon */
+    val radialHoverSwitchSetId: String? = null,
+    /** Milliseconds to hold finger over an icon in Pie Menu before switching to radialHoverSwitchSetId */
+    val radialHoverSwitchDelayMs: Int = 450,
     /** Legacy v0.1-v0.3 items list kept for automatic migration into ShortcutSets */
     val items: List<ShortcutItem> = defaultEdgeItems()
 )
@@ -146,21 +171,12 @@ data class SidebarSettings(
     val startOnBoot: Boolean = true,
     val autoHideLandscape: Boolean = true,
     val hapticFeedback: Boolean = true,
-    val visualTheme: VisualThemeMode = VisualThemeMode.MATERIAL_YOU,
-    /** Main panel / radial arc background color (used in CUSTOM theme) */
-    val customBgColorArgb: Long = 0xFF1C212E,
-    /** Individual tile / radial node surface color (used in CUSTOM theme) */
-    val customCardColorArgb: Long = 0xFF283044,
-    /** Accent / highlight ring & edge handle color (used in CUSTOM theme) */
-    val customAccentColorArgb: Long = 0xFF8AB4F8,
-    val panelOpacity: Float = 0.90f,
-    /** Grid/Dock corner roundness in dp (8..32) */
-    val panelCornerRadiusDp: Int = 24,
-    /** Radial Pie menu scale factor (0.80f..1.25f) */
-    val radialScale: Float = 1.0f,
-    val iconSizeDp: Int = 46,
+    /** Independent style configs for each of the 3 layouts */
+    val gridPanelStyle: LayoutStyleConfig = LayoutStyleConfig(),
+    val slimDockStyle: LayoutStyleConfig = LayoutStyleConfig(cornerRadiusDp = 28),
+    val radialPieStyle: LayoutStyleConfig = LayoutStyleConfig(),
     val shortcutSets: List<ShortcutSet> = defaultShortcutSets(),
-    /** When true, layout, trigger, handle geometry, recent apps, and Shortcut Set stay synced across Left & Right edges */
+    /** When true, layout, trigger, handle range, recent apps, and Shortcut Set stay synced across Left & Right edges */
     val mirrorEdges: Boolean = false,
     val rightEdge: EdgeConfig = EdgeConfig(side = EdgeSide.RIGHT, enabled = true, assignedSetId = DEFAULT_SET_ID),
     val leftEdge: EdgeConfig = EdgeConfig(side = EdgeSide.LEFT, enabled = false, assignedSetId = DEFAULT_SET_ID),
@@ -168,6 +184,18 @@ data class SidebarSettings(
     val githubToken: String = ""
 ) {
     fun edge(side: EdgeSide): EdgeConfig = if (side == EdgeSide.LEFT) leftEdge else rightEdge
+
+    fun styleFor(layout: SidebarLayoutStyle): LayoutStyleConfig = when (layout) {
+        SidebarLayoutStyle.GRID_PANEL -> gridPanelStyle
+        SidebarLayoutStyle.SLIM_DOCK -> slimDockStyle
+        SidebarLayoutStyle.RADIAL_PIE -> radialPieStyle
+    }
+
+    fun withStyle(layout: SidebarLayoutStyle, style: LayoutStyleConfig): SidebarSettings = when (layout) {
+        SidebarLayoutStyle.GRID_PANEL -> copy(gridPanelStyle = style)
+        SidebarLayoutStyle.SLIM_DOCK -> copy(slimDockStyle = style)
+        SidebarLayoutStyle.RADIAL_PIE -> copy(radialPieStyle = style)
+    }
 
     fun withEdge(edge: EdgeConfig): SidebarSettings {
         if (!mirrorEdges) {
@@ -237,5 +265,10 @@ data class SidebarSettings(
         }
         val assigned = sets.firstOrNull { it.id == edge.assignedSetId } ?: sets.first()
         return assigned to false
+    }
+
+    fun findSetById(setId: String?): ShortcutSet? {
+        if (setId.isNullOrBlank()) return null
+        return normalized().shortcutSets.firstOrNull { it.id == setId }
     }
 }
