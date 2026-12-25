@@ -161,6 +161,72 @@ fun StyleAndPrivacyTab(
 
                 HorizontalDivider()
 
+                // Curated Trendy Presets
+                data class ThemePreset(
+                    val name: String,
+                    val bg: Long,
+                    val card: Long,
+                    val accent: Long,
+                    val opacity: Float = 0.90f
+                )
+                val presets = remember {
+                    listOf(
+                        ThemePreset("Midnight Glass", 0xFF0F172A, 0xFF1E293B, 0xFF38BDF8, 0.88f),
+                        ThemePreset("OLED Pitch", 0xFF000000, 0xFF161616, 0xFFFFFFFF, 0.95f),
+                        ThemePreset("Nordic Frost", 0xFF2E3440, 0xFF3B4252, 0xFF88C0D0, 0.92f),
+                        ThemePreset("Matcha Sage", 0xFF16211B, 0xFF22332A, 0xFF86EFAC, 0.92f),
+                        ThemePreset("Cyber Violet", 0xFF171126, 0xFF251B3D, 0xFFC084FC, 0.90f),
+                        ThemePreset("Warm Espresso", 0xFF1F1916, 0xFF302621, 0xFFF59E0B, 0.92f),
+                        ThemePreset("Frosted Light", 0xFFF4F6FA, 0xFFFFFFFF, 0xFF2563EB, 0.92f)
+                    )
+                }
+
+                Text("Curated Presets", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { preset ->
+                        val isMatch = layoutStyle.visualTheme == VisualThemeMode.CUSTOM &&
+                            layoutStyle.customBgColorArgb == preset.bg &&
+                            layoutStyle.customCardColorArgb == preset.card &&
+                            layoutStyle.customAccentColorArgb == preset.accent
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isMatch) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
+                                .border(
+                                    width = if (isMatch) 1.5.dp else 0.5.dp,
+                                    color = if (isMatch) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    updateStyle {
+                                        it.copy(
+                                            visualTheme = VisualThemeMode.CUSTOM,
+                                            customBgColorArgb = preset.bg,
+                                            customCardColorArgb = preset.card,
+                                            customAccentColorArgb = preset.accent,
+                                            panelOpacity = preset.opacity
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(preset.bg)).border(0.5.dp, Color.Gray, CircleShape))
+                            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(preset.accent)))
+                            Text(preset.name, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
                 ColorSwatchRow(
                     title = "Background Color",
                     swatches = bgSwatches,

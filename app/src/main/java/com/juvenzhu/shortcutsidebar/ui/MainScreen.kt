@@ -32,17 +32,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -687,7 +684,17 @@ private fun EdgesTab(
                         FilterChip(
                             selected = edge.assignedSetId == set.id,
                             onClick = { onUpdateEdge(edge.copy(assignedSetId = set.id)) },
-                            label = { Text("${set.name} (${set.items.size})") }
+                            label = { Text("${set.name} (${set.items.size})") },
+                            trailingIcon = if (set.triggerAppPackages.isNotEmpty()) {
+                                {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = "Has scenario",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            } else null
                         )
                     }
                 }
@@ -773,6 +780,15 @@ private fun EdgesTab(
                     checked = edge.stayOpenOnRelease,
                     onCheckedChange = { onUpdateEdge(edge.copy(stayOpenOnRelease = it)) }
                 )
+
+                HorizontalDivider()
+
+                SwitchRow(
+                    title = "Pop Out at Touch Point",
+                    subtitle = "ON: opens where your finger touched the edge. OFF: centered vertically on screen.",
+                    checked = edge.anchorToTouchPoint,
+                    onCheckedChange = { onUpdateEdge(edge.copy(anchorToTouchPoint = it)) }
+                )
             }
         }
 
@@ -830,15 +846,15 @@ private fun EdgesTab(
                 val topPct = (edge.handleTopFraction.coerceIn(0f, 0.99f) * 100f).roundToInt()
                 val bottomPct = (edge.handleBottomFraction.coerceIn(edge.handleTopFraction + 0.01f, 1f) * 100f).roundToInt()
 
-                Text("Edge Handle Trigger Zone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Edge Handle Trigger Zones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Drag the two thumbs to set the exact top and bottom of the sidebar trigger zone (0% = very top, 100% = very bottom).",
+                    "Set the exact top & bottom bounds (0% = very top, 100% = very bottom). Optionally add a 2nd zone so there can be a gap in between.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Text(
-                    text = "Top: $topPct%  ·  Bottom: $bottomPct%",
+                    text = "Zone 1 · Top: $topPct%  ·  Bottom: $bottomPct%",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -851,6 +867,42 @@ private fun EdgesTab(
                     },
                     valueRange = 0f..1f
                 )
+
+                if (edge.secondaryZoneEnabled) {
+                    val top2Pct = (edge.secondaryTopFraction.coerceIn(0f, 0.99f) * 100f).roundToInt()
+                    val bottom2Pct = (edge.secondaryBottomFraction.coerceIn(edge.secondaryTopFraction + 0.01f, 1f) * 100f).roundToInt()
+                    HorizontalDivider()
+                    Text(
+                        text = "Zone 2 · Top: $top2Pct%  ·  Bottom: $bottom2Pct%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    RangeSlider(
+                        value = edge.secondaryTopFraction.coerceIn(0f, 0.98f)..edge.secondaryBottomFraction.coerceIn(0.02f, 1f),
+                        onValueChange = { range ->
+                            val t = range.start.coerceIn(0f, 0.98f)
+                            val b = range.endInclusive.coerceIn((t + 0.02f).coerceAtMost(1f), 1f)
+                            onUpdateEdge(edge.copy(secondaryTopFraction = t, secondaryBottomFraction = b))
+                        },
+                        valueRange = 0f..1f
+                    )
+                }
+
+                // + / - toggle button for 2nd trigger zone
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onUpdateEdge(edge.copy(secondaryZoneEnabled = !edge.secondaryZoneEnabled)) }
+                ) {
+                    Icon(
+                        imageVector = if (edge.secondaryZoneEnabled) Icons.Default.Remove else Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (edge.secondaryZoneEnabled) "Remove 2nd Trigger Zone" else "Add 2nd Trigger Zone")
+                }
+
+                HorizontalDivider()
 
                 LabeledSlider(
                     label = "Touch Width (${edge.handleWidthDp} dp)",

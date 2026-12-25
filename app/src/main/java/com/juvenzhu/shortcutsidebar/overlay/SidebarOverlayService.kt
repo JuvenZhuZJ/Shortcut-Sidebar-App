@@ -36,8 +36,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Persistent foreground overlay service that renders customizable left/right edge handles
- * and launches the Grid Panel, Slim Dock, or Radial/Pie Menu on top of any app.
+ * Persistent foreground overlay service managing up to 2 trigger zones per edge
+ * and launching Grid Panel, Slim Dock, or Radial/Pie Menu on top of any app.
  */
 class SidebarOverlayService : Service() {
 
@@ -46,9 +46,12 @@ class SidebarOverlayService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var currentSettings = SidebarSettings()
-    private val handleViews = mutableMapOf<EdgeSide, EdgeHandleView>()
+    /** Map of (EdgeSide, zoneIndex 0 or 1) -> EdgeHandleView */
+    private val handleViews = mutableMapOf<Pair<EdgeSide, Int>, EdgeHandleView>()
     private var activeOverlayView: View? = null
+    private var activeOverlayLp: WindowManager.LayoutParams? = null
     private var activeRadialView: RadialMenuView? = null
+    private var activePanelController: PanelOverlayController? = null
     private var isLandscape = false
 
     override fun onCreate() {
@@ -76,6 +79,9 @@ class SidebarOverlayService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
+        }
+        if (currentSettings.serviceEnabled) {
+            syncEdgeHandles()
         }
         return START_STICKY
     }
@@ -149,42 +155,60 @@ class SidebarOverlayService : Service() {
 
         val rightPalette = OverlayThemeResolver.resolve(this, currentSettings.styleFor(currentSettings.rightEdge.layoutStyle))
         val leftPalette = OverlayThemeResolver.resolve(this, currentSettings.styleFor(currentSettings.leftEdge.layoutStyle))
-        syncSingleEdge(currentSettings.rightEdge, rightPalette, hideForLandscape)
-        syncSingleEdge(currentSettings.leftEdge, leftPalette, hideForLandscape)
+
+        syncZoneHandle(currentSettings.rightEdge, zoneIndex = 0, palette = rightPalette, hidden = hideForLandscape)
+        syncZoneHandle(currentSettings.rightEdge, zoneIndex = 1, palette = rightPalette, hidden = hideForLandscape || !currentSettings.rightEdge.secondaryZoneEnabled)
+        syncZoneHandle(currentSettings.leftEdge, zoneIndex = 0, palette = leftPalette, hidden = hideForLandscape)
+        syncZoneHandle(currentSettings.leftEdge, zoneIndex = 1, palette = leftPalette, hidden = hideForLandscape || !currentSettings.leftEdge.secondaryZoneEnabled)
     }
 
-    private fun syncSingleEdge(edge: EdgeConfig, palette: OverlayPalette, hidden: Boolean) {
-        val existing = handleViews[edge.side]
+    private fun syncZoneHandle(edge: EdgeConfig, zoneIndex: Int, palette: OverlayPalette, hidden: Boolean) {
+        val key = edge.side to zoneIndex
+        val existing = handleViews[key]
         if (!edge.enabled || hidden) {
             if (existing != null) {
                 runCatching { windowManager.removeView(existing) }
-                handleViews.remove(edge.side)
+                handleViews.remove(key)
             }
             return
         }
 
-        val lp = buildHandleLayoutParams(edge)
+        val topFrac = if (zoneIndex == 0) edge.handleTopFraction else edge.secondaryTopFraction
+        val bottomFrac = if (zoneIndex == 0) edge.handleBottomFraction else edge.secondaryBottomFraction
+        val lp = buildHandleLayoutParams(edge, topFrac, bottomFrac)
+
         if (existing == null) {
             val view = EdgeHandleView(
                 context = this,
                 edgeConfig = edge,
                 handleColor = palette.handleColor,
                 hapticEnabled = currentSettings.hapticFeedback,
-                onOpenTapped = { cfg, rawY -> openSidebar(cfg, rawY) },
-                onOpenSwiped = { cfg, rawY -> openSidebar(cfg, rawY) },
-                onRadialDragMove = { rx, ry -> activeRadialView?.handleExternalDragMove(rx, ry) },
+                onOpenTapped = { cfg, rawY -> openSidebar(cfg, rawY, openedBySwipe = false) },
+                onOpenSwiped = { cfg, rawY -> openSidebar(cfg, rawY, openedBySwipe = true) },
+                onRadialDragMove = { rx, ry ->
+                    activeRadialView?.handleExternalDragMove(rx, ry)
+                    activePanelController?.handleExternalDragMove(rx, ry)
+                },
                 onRadialDragUp = { rx, ry ->
                     val radial = activeRadialView
+                    val panel = activePanelController
                     if (radial != null) {
                         radial.handleExternalDragUp(rx, ry)
-                    } else if (!currentSettings.edge(edge.side).stayOpenOnRelease) {
-                        dismissActiveOverlay()
+                        // If radial stayed open, make overlay window touchable for subsequent taps
+                        if (activeOverlayView != null) {
+                            makeActiveOverlayTouchable()
+                        }
+                    } else if (panel != null) {
+                        val shouldStayOpen = panel.handleExternalDragUp(rx, ry)
+                        if (shouldStayOpen) {
+                            makeActiveOverlayTouchable()
+                        }
                     }
                 }
             )
             runCatching {
                 windowManager.addView(view, lp)
-                handleViews[edge.side] = view
+                handleViews[key] = view
             }
         } else {
             existing.updateConfig(edge, palette.handleColor, currentSettings.hapticFeedback)
@@ -200,7 +224,7 @@ class SidebarOverlayService : Service() {
         }
     }
 
-    private fun buildHandleLayoutParams(edge: EdgeConfig): WindowManager.LayoutParams {
+    private fun buildHandleLayoutParams(edge: EdgeConfig, rawTopFrac: Float, rawBottomFrac: Float): WindowManager.LayoutParams {
         val dm = resources.displayMetrics
         val density = dm.density
         val screenHeightPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -209,8 +233,8 @@ class SidebarOverlayService : Service() {
             dm.heightPixels
         }
         val widthPx = (edge.handleWidthDp.coerceIn(8, 48) * density).toInt()
-        val topFrac = edge.handleTopFraction.coerceIn(0f, 0.99f)
-        val bottomFrac = edge.handleBottomFraction.coerceIn(topFrac + 0.01f, 1f)
+        val topFrac = rawTopFrac.coerceIn(0f, 0.99f)
+        val bottomFrac = rawBottomFrac.coerceIn(topFrac + 0.01f, 1f)
         val topY = (screenHeightPx * topFrac).toInt().coerceIn(0, screenHeightPx)
         val bottomY = (screenHeightPx * bottomFrac).toInt().coerceIn(topY, screenHeightPx)
         val minHeightPx = (6f * density).toInt().coerceAtLeast(1)
@@ -232,7 +256,7 @@ class SidebarOverlayService : Service() {
         }
     }
 
-    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
+    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float, openedBySwipe: Boolean) {
         dismissActiveOverlay()
         val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
         val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
@@ -248,22 +272,17 @@ class SidebarOverlayService : Service() {
             emptyList()
         }
 
+        // If opened via swipe and handle will forward drag events, keep overlay non-touchable until finger lifts
+        // so Android NEVER sends ACTION_CANCEL to EdgeHandleView mid-swipe!
+        val handleForwardsDrag = openedBySwipe && (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edge.stayOpenOnRelease)
+
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
-            val combinedItems = buildList {
-                addAll(resolvedSet.items)
-                if (edge.showRecentApps) {
-                    recentApps.forEach { app ->
-                        if (none { it is ShortcutItem.AppShortcut && it.packageName == app.packageName }) {
-                            add(
-                                ShortcutItem.AppShortcut(
-                                    id = "recent_${app.packageName}",
-                                    packageName = app.packageName,
-                                    label = app.label
-                                )
-                            )
-                        }
-                    }
-                }
+            val recentShortcuts = recentApps.map { app ->
+                ShortcutItem.AppShortcut(
+                    id = "recent_${app.packageName}",
+                    packageName = app.packageName,
+                    label = app.label
+                )
             }
             val secondarySet = currentSettings.findSetById(edge.radialHoverSwitchSetId)
                 ?.takeIf { it.id != resolvedSet.id && it.items.isNotEmpty() }
@@ -272,8 +291,10 @@ class SidebarOverlayService : Service() {
                 context = this,
                 side = edge.side,
                 anchorYRaw = anchorYRaw,
+                anchorToTouchPoint = edge.anchorToTouchPoint,
                 primarySetName = resolvedSet.name,
-                primaryItems = combinedItems,
+                primaryItems = resolvedSet.items,
+                recentItems = recentShortcuts,
                 secondarySetName = secondarySet?.name,
                 secondaryItems = secondarySet?.items.orEmpty(),
                 hoverSwitchDelayMs = edge.radialHoverSwitchDelayMs,
@@ -284,7 +305,7 @@ class SidebarOverlayService : Service() {
                 hapticEnabled = currentSettings.hapticFeedback,
                 onItemSelected = { item ->
                     if (item is ShortcutItem.FolderShortcut) {
-                        openFolderPanel(edge, item)
+                        openFolderPanel(edge, item, anchorYRaw)
                     } else {
                         dismissActiveOverlay()
                         ShortcutExecutor.execute(this, item)
@@ -293,9 +314,10 @@ class SidebarOverlayService : Service() {
                 onDismiss = { dismissActiveOverlay() }
             ).also { activeRadialView = it }
         } else {
-            SidebarPanelFactory.createPanelOverlay(
+            val controller = SidebarPanelFactory.createPanelOverlay(
                 context = this,
                 edge = edge,
+                anchorYRaw = anchorYRaw,
                 items = resolvedSet.items,
                 setName = resolvedSet.name,
                 isAutoScenario = isAutoScenario,
@@ -313,22 +335,26 @@ class SidebarOverlayService : Service() {
                 },
                 onDismiss = { dismissActiveOverlay() }
             )
+            activePanelController = controller
+            controller.rootView
         }
 
-        attachOverlayView(overlayView)
+        attachOverlayView(overlayView, initiallyNonTouchable = handleForwardsDrag)
     }
 
-    private fun openFolderPanel(edge: EdgeConfig, folder: ShortcutItem.FolderShortcut) {
+    private fun openFolderPanel(edge: EdgeConfig, folder: ShortcutItem.FolderShortcut, anchorYRaw: Float) {
         dismissActiveOverlay()
         val gridStyle = currentSettings.styleFor(SidebarLayoutStyle.GRID_PANEL)
         val palette = OverlayThemeResolver.resolve(this, gridStyle)
         val folderEdge = edge.copy(
             layoutStyle = SidebarLayoutStyle.GRID_PANEL,
-            showRecentApps = false
+            showRecentApps = false,
+            stayOpenOnRelease = true
         )
-        val panel = SidebarPanelFactory.createPanelOverlay(
+        val controller = SidebarPanelFactory.createPanelOverlay(
             context = this,
             edge = folderEdge,
+            anchorYRaw = anchorYRaw,
             items = folder.items,
             setName = folder.label,
             isAutoScenario = false,
@@ -343,16 +369,23 @@ class SidebarOverlayService : Service() {
             onRecentAppClicked = {},
             onDismiss = { dismissActiveOverlay() }
         )
-        attachOverlayView(panel)
+        activePanelController = controller
+        attachOverlayView(controller.rootView, initiallyNonTouchable = false)
     }
 
-    private fun attachOverlayView(view: View) {
+    private fun attachOverlayView(view: View, initiallyNonTouchable: Boolean) {
+        val baseFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        val flags = if (initiallyNonTouchable) {
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        } else {
+            baseFlags
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            flags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -360,6 +393,18 @@ class SidebarOverlayService : Service() {
         runCatching {
             windowManager.addView(view, lp)
             activeOverlayView = view
+            activeOverlayLp = lp
+        }
+    }
+
+    private fun makeActiveOverlayTouchable() {
+        val view = activeOverlayView ?: return
+        val lp = activeOverlayLp ?: return
+        val desiredFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        if (lp.flags != desiredFlags) {
+            lp.flags = desiredFlags
+            runCatching { windowManager.updateViewLayout(view, lp) }
         }
     }
 
@@ -368,7 +413,9 @@ class SidebarOverlayService : Service() {
             runCatching { windowManager.removeView(view) }
         }
         activeOverlayView = null
+        activeOverlayLp = null
         activeRadialView = null
+        activePanelController = null
     }
 
     private fun removeAllHandles() {

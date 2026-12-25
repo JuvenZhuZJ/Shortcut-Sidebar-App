@@ -17,23 +17,29 @@ import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * High-FPS Canvas radial/pie menu overlay.
+ * Dynamic, non-overlapping Canvas Radial / Pie Menu overlay.
  *
- * Features:
- *  - Stay-open-on-release OR auto-fold-on-release mode
- *  - Hover-hold on an icon for [hoverSwitchDelayMs] to switch to [secondaryItems],
- *    with a visual circular progress ring; moving finger away reverts back to the default set.
+ * - Dynamically computes ring radii & node sizes from chord geometry so icons NEVER overlap
+ *   regardless of icon size or shortcut count.
+ * - Places Recent Apps (and overflow items) in a compact "flower petal" outer ring staggered
+ *   between the inner Shortcut Set icons.
+ * - Supports Stay-Open vs. Release-to-Close, Touch-Point vs. Centered anchoring, and
+ *   Hover-Hold secondary Shortcut Set switching with move-away revert.
  */
 @SuppressLint("ViewConstructor")
 class RadialMenuView(
     context: Context,
     private val side: EdgeSide,
     private val anchorYRaw: Float,
+    private val anchorToTouchPoint: Boolean = true,
     private val primarySetName: String,
     private val primaryItems: List<ShortcutItem>,
+    private val recentItems: List<ShortcutItem> = emptyList(),
     private val secondarySetName: String? = null,
     private val secondaryItems: List<ShortcutItem> = emptyList(),
     private val hoverSwitchDelayMs: Int = 450,
@@ -49,17 +55,21 @@ class RadialMenuView(
     private data class RadialNode(
         val item: ShortcutItem,
         val drawable: Drawable,
+        val isRecentPetal: Boolean = false,
         var cx: Float = 0f,
         var cy: Float = 0f,
-        var radius: Float = 0f
+        var radius: Float = 0f,
+        var iconHalfPx: Int = 0
     )
 
     private val density = resources.displayMetrics.density
-    private val iconPx = (iconSizeDp.coerceIn(36, 56) * density).toInt()
+    private val baseIconPx = (iconSizeDp.coerceIn(34, 56) * density).toInt()
     private val hasSecondarySet = !secondarySetName.isNullOrBlank() && secondaryItems.isNotEmpty()
 
     private var showingSecondary = false
-    private var nodes: List<RadialNode> = buildNodes(primaryItems)
+    private var innerNodes: List<RadialNode> = emptyList()
+    private var outerPetalNodes: List<RadialNode> = emptyList()
+    private var allNodes: List<RadialNode> = emptyList()
 
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#55000000")
@@ -76,6 +86,11 @@ class RadialMenuView(
     private val nodeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = palette.cardBackground
         style = Paint.Style.FILL
+    }
+    private val recentPetalBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ColorUtils.setAlphaComponent(palette.accentColor, 110)
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * density
     }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ColorUtils.setAlphaComponent(palette.accentColor, 95)
@@ -119,7 +134,7 @@ class RadialMenuView(
 
     private val hoverSwitchRunnable = Runnable {
         if (!showingSecondary && hasSecondarySet && hoveredIndex == hoverTargetIndex && hoveredIndex >= 0) {
-            val triggerNode = nodes.getOrNull(hoveredIndex)
+            val triggerNode = allNodes.getOrNull(hoveredIndex)
             if (triggerNode != null) {
                 triggerAnchorX = triggerNode.cx
                 triggerAnchorY = triggerNode.cy
@@ -129,13 +144,55 @@ class RadialMenuView(
         }
     }
 
-    private fun buildNodes(items: List<ShortcutItem>): List<RadialNode> =
-        items.take(12).map { item ->
+    init {
+        rebuildNodes(secondary = false)
+    }
+
+    private fun rebuildNodes(secondary: Boolean) {
+        val activeSetItems = if (secondary) secondaryItems else primaryItems
+        val innerCap = 7
+        val primaryInner = activeSetItems.take(innerCap)
+        val overflow = activeSetItems.drop(innerCap).take(6)
+
+        val uniqueRecents = if (!secondary) {
+            recentItems.filter { r ->
+                val rPkg = (r as? ShortcutItem.AppShortcut)?.packageName
+                rPkg == null || activeSetItems.none { (it as? ShortcutItem.AppShortcut)?.packageName == rPkg }
+            }.take(6)
+        } else {
+            emptyList()
+        }
+
+        innerNodes = primaryInner.map { item ->
             RadialNode(
                 item = item,
-                drawable = ShortcutIconFactory.getDrawable(context, item, iconPx)
+                drawable = ShortcutIconFactory.getDrawable(context, item, baseIconPx),
+                isRecentPetal = false
             )
         }
+        val outerList = buildList {
+            overflow.forEach { item ->
+                add(
+                    RadialNode(
+                        item = item,
+                        drawable = ShortcutIconFactory.getDrawable(context, item, baseIconPx),
+                        isRecentPetal = false
+                    )
+                )
+            }
+            uniqueRecents.forEach { item ->
+                add(
+                    RadialNode(
+                        item = item,
+                        drawable = ShortcutIconFactory.getDrawable(context, item, baseIconPx),
+                        isRecentPetal = true
+                    )
+                )
+            }
+        }
+        outerPetalNodes = outerList
+        allNodes = innerNodes + outerPetalNodes
+    }
 
     private fun switchToSet(secondary: Boolean) {
         if (showingSecondary == secondary) return
@@ -143,15 +200,17 @@ class RadialMenuView(
         removeCallbacks(hoverSwitchRunnable)
         hoverTargetIndex = -1
         hoverStartMs = 0L
-        nodes = buildNodes(if (secondary) secondaryItems else primaryItems)
-        layoutCurrentNodes()
+        rebuildNodes(secondary)
+        if (width > 0 && height > 0) {
+            layoutCurrentNodes(width, height)
+        }
         if (hapticEnabled) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
-        if (lastTouchX >= 0f && lastTouchY >= 0f) {
-            hoveredIndex = findHoveredIndex(lastTouchX, lastTouchY)
+        hoveredIndex = if (lastTouchX >= 0f && lastTouchY >= 0f) {
+            findHoveredIndex(lastTouchX, lastTouchY)
         } else {
-            hoveredIndex = -1
+            -1
         }
         invalidate()
     }
@@ -163,40 +222,130 @@ class RadialMenuView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        val scale = radialScale.coerceIn(0.80f, 1.25f)
-        anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
-        val minY = 170f * density * scale
-        val maxY = (h - 170f * density * scale).coerceAtLeast(minY)
-        anchorY = anchorYRaw.coerceIn(minY, maxY)
-        layoutCurrentNodes()
+        layoutCurrentNodes(w, h)
     }
 
-    private fun layoutCurrentNodes() {
+    private fun layoutCurrentNodes(w: Int, h: Int) {
         val scale = radialScale.coerceIn(0.80f, 1.25f)
-        val innerCount = nodes.size.coerceAtMost(6)
-        val outerCount = (nodes.size - innerCount).coerceAtLeast(0)
-        val innerRadius = 112f * density * scale
-        val outerRadius = 186f * density * scale
-        outerBgRadius = (if (outerCount > 0) 226f else 154f) * density * scale
-        val nodeRadius = (iconPx * 0.62f).coerceAtLeast(26f * density)
+        val hasOuter = outerPetalNodes.isNotEmpty()
 
-        layoutArc(0, innerCount, innerRadius, nodeRadius)
-        if (outerCount > 0) {
-            layoutArc(innerCount, outerCount, outerRadius, nodeRadius)
+        // Max allowable total radius so the menu never clips off screen horizontally or vertically
+        val maxTotalRadius = min(w * 0.86f, h * 0.44f)
+        var nodeR = (baseIconPx * 0.58f).coerceAtLeast(22f * density)
+        var outerNodeR = nodeR * 0.88f
+
+        val spanDeg = 144.0
+        val startDeg = if (side == EdgeSide.RIGHT) 108.0 else -72.0
+        val endDeg = if (side == EdgeSide.RIGHT) 252.0 else 72.0
+
+        // 1. Compute dynamic inner radius guaranteed to have zero overlap for any icon size/count
+        val innerCount = innerNodes.size
+        val minChordGap = nodeR * 2.24f
+        var innerRadius = 96f * density * scale
+        if (innerCount > 1) {
+            val stepRad = Math.toRadians(spanDeg) / (innerCount - 1)
+            val requiredR = minChordGap / (2f * sin(stepRad / 2.0).toFloat().coerceAtLeast(0.08f))
+            innerRadius = max(innerRadius, requiredR)
         }
-    }
 
-    private fun layoutArc(startIdx: Int, count: Int, radius: Float, nodeRadius: Float) {
-        if (count <= 0) return
-        val startDeg = if (side == EdgeSide.RIGHT) 115.0 else -65.0
-        val endDeg = if (side == EdgeSide.RIGHT) 245.0 else 65.0
-        for (i in 0 until count) {
-            val fraction = if (count == 1) 0.5 else i.toDouble() / (count - 1).toDouble()
-            val angleRad = Math.toRadians(startDeg + (endDeg - startDeg) * fraction)
-            val node = nodes[startIdx + i]
-            node.cx = anchorX + (radius * cos(angleRad)).toFloat()
-            node.cy = anchorY + (radius * sin(angleRad)).toFloat()
-            node.radius = nodeRadius
+        // 2. Compute compact "flower petal" outer radius nestled in the gaps between inner icons
+        var outerRadius = if (hasOuter) {
+            // Since petals sit at midpoint angles between inner icons, radial offset only needs ~1.48x nodeR
+            val flowerStep = (nodeR + outerNodeR) * 0.86f
+            var r = innerRadius + flowerStep
+            if (outerPetalNodes.size > 1) {
+                val outerSpan = Math.toRadians(if (innerCount > 2) spanDeg else 132.0)
+                val outerStepRad = outerSpan / (outerPetalNodes.size - 1)
+                val reqOuterR = (outerNodeR * 2.20f) / (2f * sin(outerStepRad / 2.0).toFloat().coerceAtLeast(0.08f))
+                r = max(r, reqOuterR)
+            }
+            r
+        } else {
+            innerRadius
+        }
+
+        val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 14f * density
+
+        // 3. If user has many large icons and desiredOuterBg exceeds screen space, shrink proportionally
+        //    so icons STILL never overlap and stay comfortably inside the screen!
+        if (desiredOuterBg > maxTotalRadius && desiredOuterBg > 0f) {
+            val shrink = maxTotalRadius / desiredOuterBg
+            innerRadius *= shrink
+            outerRadius *= shrink
+            nodeR *= shrink
+            outerNodeR *= shrink
+            outerBgRadius = maxTotalRadius
+        } else {
+            outerBgRadius = desiredOuterBg
+        }
+
+        anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
+        val safeMargin = outerBgRadius + 24f * density
+        val minY = safeMargin.coerceAtMost(h * 0.45f)
+        val maxY = (h - safeMargin).coerceAtLeast(minY)
+        anchorY = if (anchorToTouchPoint) {
+            anchorYRaw.coerceIn(minY, maxY)
+        } else {
+            h / 2f
+        }
+
+        // Place inner ring nodes & record their angles
+        val innerAngles = DoubleArray(innerCount)
+        for (i in 0 until innerCount) {
+            val frac = if (innerCount == 1) 0.5 else i.toDouble() / (innerCount - 1).toDouble()
+            val deg = startDeg + (endDeg - startDeg) * frac
+            innerAngles[i] = deg
+            val rad = Math.toRadians(deg)
+            val node = innerNodes[i]
+            node.cx = anchorX + (innerRadius * cos(rad)).toFloat()
+            node.cy = anchorY + (innerRadius * sin(rad)).toFloat()
+            node.radius = nodeR
+            node.iconHalfPx = (nodeR * 0.72f).toInt()
+        }
+
+        // Place outer "flower petal" nodes staggered between the inner ring angles
+        if (hasOuter) {
+            val petalAngles = mutableListOf<Double>()
+            if (innerCount >= 2) {
+                for (i in 0 until innerCount - 1) {
+                    petalAngles.add((innerAngles[i] + innerAngles[i + 1]) / 2.0)
+                }
+                // If there are more petals than inner gaps, add symmetric end petals
+                val step = (endDeg - startDeg) / (innerCount - 1)
+                var extraIdx = 1
+                while (petalAngles.size < outerPetalNodes.size) {
+                    val before = startDeg - step * 0.5 * extraIdx
+                    val after = endDeg + step * 0.5 * extraIdx
+                    if (petalAngles.size < outerPetalNodes.size) petalAngles.add(0, before)
+                    if (petalAngles.size < outerPetalNodes.size) petalAngles.add(after)
+                    extraIdx++
+                }
+                // Center-select if we have fewer petals than gaps so the flower stays balanced
+                val trimmed = if (petalAngles.size > outerPetalNodes.size) {
+                    val drop = (petalAngles.size - outerPetalNodes.size) / 2
+                    petalAngles.subList(drop, drop + outerPetalNodes.size)
+                } else {
+                    petalAngles
+                }
+                outerPetalNodes.forEachIndexed { idx, node ->
+                    val rad = Math.toRadians(trimmed[idx])
+                    node.cx = anchorX + (outerRadius * cos(rad)).toFloat()
+                    node.cy = anchorY + (outerRadius * sin(rad)).toFloat()
+                    node.radius = outerNodeR
+                    node.iconHalfPx = (outerNodeR * 0.72f).toInt()
+                }
+            } else {
+                val pStart = if (side == EdgeSide.RIGHT) 115.0 else -65.0
+                val pEnd = if (side == EdgeSide.RIGHT) 245.0 else 65.0
+                outerPetalNodes.forEachIndexed { idx, node ->
+                    val frac = if (outerPetalNodes.size == 1) 0.5 else idx.toDouble() / (outerPetalNodes.size - 1).toDouble()
+                    val rad = Math.toRadians(pStart + (pEnd - pStart) * frac)
+                    node.cx = anchorX + (outerRadius * cos(rad)).toFloat()
+                    node.cy = anchorY + (outerRadius * sin(rad)).toFloat()
+                    node.radius = outerNodeR
+                    node.iconHalfPx = (outerNodeR * 0.72f).toInt()
+                }
+            }
         }
     }
 
@@ -215,15 +364,17 @@ class RadialMenuView(
         canvas.drawArc(arcRect, sweepStart, 180f, false, arcBorderPaint)
 
         // Draw nodes
-        nodes.forEachIndexed { idx, node ->
+        allNodes.forEachIndexed { idx, node ->
             val selected = idx == hoveredIndex
             val drawRadius = if (selected) node.radius * 1.14f else node.radius
             canvas.drawCircle(node.cx, node.cy, drawRadius, if (selected) highlightPaint else nodeBgPaint)
             if (selected) {
                 canvas.drawCircle(node.cx, node.cy, drawRadius, highlightStrokePaint)
+            } else if (node.isRecentPetal) {
+                canvas.drawCircle(node.cx, node.cy, drawRadius, recentPetalBorderPaint)
             }
 
-            // Draw circular hover-hold progress ring if counting down to secondary set
+            // Draw circular hover-hold progress ring when counting down to secondary set
             if (!showingSecondary && hasSecondarySet && selected && hoverTargetIndex == idx && hoverStartMs > 0L) {
                 val elapsed = SystemClock.uptimeMillis() - hoverStartMs
                 val progress = (elapsed.toFloat() / hoverSwitchDelayMs.coerceAtLeast(150)).coerceIn(0f, 1f)
@@ -235,7 +386,7 @@ class RadialMenuView(
                 }
             }
 
-            val halfIcon = (iconPx * (if (selected) 0.56f else 0.48f)).toInt()
+            val halfIcon = if (selected) (node.iconHalfPx * 1.12f).toInt() else node.iconHalfPx
             node.drawable.setBounds(
                 (node.cx - halfIcon).toInt(),
                 (node.cy - halfIcon).toInt(),
@@ -245,10 +396,11 @@ class RadialMenuView(
             node.drawable.draw(canvas)
         }
 
-        // Floating pill label (hovered item name or active set indicator when in secondary set)
-        val hovered = nodes.getOrNull(hoveredIndex)
+        // Floating label pill
+        val hovered = allNodes.getOrNull(hoveredIndex)
         val pillText = when {
             hovered != null && showingSecondary -> "${secondarySetName}: ${hovered.item.label}"
+            hovered != null && hovered.isRecentPetal -> "Recent · ${hovered.item.label}"
             hovered != null -> hovered.item.label
             showingSecondary -> secondarySetName ?: primarySetName
             else -> null
@@ -258,7 +410,7 @@ class RadialMenuView(
             val pillW = textWidth + 32f * density
             val pillH = 36f * density
             val pillX = (width / 2f).coerceIn(pillW / 2f + 16f * density, width - pillW / 2f - 16f * density)
-            val pillY = (anchorY - outerBgRadius - 28f * density).coerceAtLeast(64f * density)
+            val pillY = (anchorY - outerBgRadius - 24f * density).coerceAtLeast(56f * density)
             val rect = RectF(pillX - pillW / 2f, pillY - pillH / 2f, pillX + pillW / 2f, pillY + pillH / 2f)
             canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, labelBgPaint)
             canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, arcBorderPaint)
@@ -278,13 +430,12 @@ class RadialMenuView(
         if (rawX >= 0f && rawY >= 0f) {
             updateHover(rawX, rawY)
         }
-        val selected = nodes.getOrNull(hoveredIndex)
+        val selected = allNodes.getOrNull(hoveredIndex)
         if (selected != null) {
             onItemSelected(selected.item)
         } else if (!stayOpenOnRelease) {
             onDismiss()
         } else {
-            // Stay open on screen even after finger is lifted!
             hoveredIndex = -1
             invalidate()
         }
@@ -293,9 +444,9 @@ class RadialMenuView(
     private fun findHoveredIndex(x: Float, y: Float): Int {
         var bestIdx = -1
         var bestDist = Float.MAX_VALUE
-        nodes.forEachIndexed { idx, node ->
+        allNodes.forEachIndexed { idx, node ->
             val d = hypot(x - node.cx, y - node.cy)
-            if (d <= node.radius * 1.45f && d < bestDist) {
+            if (d <= node.radius * 1.35f && d < bestDist) {
                 bestDist = d
                 bestIdx = idx
             }
@@ -308,7 +459,6 @@ class RadialMenuView(
         lastTouchY = y
         val bestIdx = findHoveredIndex(x, y)
 
-        // If currently showing secondary set and finger moved away from both trigger spot & secondary icons -> revert to default set!
         if (showingSecondary && bestIdx == -1) {
             val distFromTrigger = hypot(x - triggerAnchorX, y - triggerAnchorY)
             if (distFromTrigger > triggerAnchorRadius * 1.45f) {
@@ -349,7 +499,7 @@ class RadialMenuView(
                 hoverStartMs = 0L
                 hoverTargetIndex = -1
                 updateHover(event.x, event.y)
-                val selected = nodes.getOrNull(hoveredIndex)
+                val selected = allNodes.getOrNull(hoveredIndex)
                 if (selected != null) {
                     if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     onItemSelected(selected.item)

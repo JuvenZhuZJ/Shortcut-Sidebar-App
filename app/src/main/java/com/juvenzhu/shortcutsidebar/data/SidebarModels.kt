@@ -120,10 +120,13 @@ data class LayoutStyleConfig(
 data class EdgeConfig(
     val side: EdgeSide,
     val enabled: Boolean = true,
-    /** Top edge of the handle as a fraction of screen height: 0.0f (top) .. 0.98f */
+    /** Primary trigger zone top/bottom as fractions of screen height (0.0f..1.0f) */
     val handleTopFraction: Float = 0.40f,
-    /** Bottom edge of the handle as a fraction of screen height: 0.02f .. 1.0f (bottom) */
     val handleBottomFraction: Float = 0.60f,
+    /** Optional 2nd independent trigger zone on the same edge */
+    val secondaryZoneEnabled: Boolean = false,
+    val secondaryTopFraction: Float = 0.72f,
+    val secondaryBottomFraction: Float = 0.88f,
     val handleWidthDp: Int = 20,
     val handleAlpha: Float = 0.45f,
     val triggerMode: TriggerMode = TriggerMode.BOTH,
@@ -133,6 +136,8 @@ data class EdgeConfig(
      * When false, lifting your finger launches the hovered item or folds the menu back up automatically.
      */
     val stayOpenOnRelease: Boolean = true,
+    /** When true, sidebar pops out vertically anchored at your finger's touch Y; when false, vertically centered */
+    val anchorToTouchPoint: Boolean = true,
     val gridColumns: Int = 3,
     val showRecentApps: Boolean = false,
     val recentAppsCount: Int = 4,

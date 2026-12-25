@@ -2,6 +2,7 @@ package com.juvenzhu.shortcutsidebar.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,25 +11,25 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Security
@@ -46,27 +47,38 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
-import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.QuickToggleType
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.ShortcutSet
@@ -88,6 +100,8 @@ fun ShortcutsTab(
     onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val sets = settings.normalized().shortcutSets
 
     var selectedSetId by remember(sets) {
@@ -113,6 +127,12 @@ fun ShortcutsTab(
     var showToggleDialog by remember { mutableStateOf(false) }
     var showSystemDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<ShortcutItem.FolderShortcut?>(null) }
+
+    // Drag-and-drop state for Shortcut Set items
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val itemHeightPx = with(density) { 68.dp.toPx() }
+    val latestItems by rememberUpdatedState(activeSet.items)
 
     fun updateActiveSet(transform: (ShortcutSet) -> ShortcutSet) {
         onUpdateSettings { current ->
@@ -143,25 +163,36 @@ fun ShortcutsTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Shortcut Sets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Save multiple sets, assign to Left/Right edges, or auto-switch per app",
+                                "Save multiple sets, assign to edges, or auto-switch per app (✦ = has scenario)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    // Set selector chips + New Set
+                    // Set selector chips (with scenario badge icon if triggerAppPackages is non-empty)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         sets.forEach { set ->
+                            val hasScenario = set.triggerAppPackages.isNotEmpty()
                             FilterChip(
                                 selected = set.id == activeSet.id,
                                 onClick = { selectedSetId = set.id },
                                 label = { Text("${set.name} (${set.items.size})") },
                                 leadingIcon = if (set.id == activeSet.id) {
                                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                trailingIcon = if (hasScenario) {
+                                    {
+                                        Icon(
+                                            Icons.Default.AutoAwesome,
+                                            contentDescription = "Auto-switch scenario assigned",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                 } else null
                             )
                         }
@@ -277,7 +308,7 @@ fun ShortcutsTab(
                     }
                     if (activeSet.triggerAppPackages.isEmpty()) {
                         Text(
-                            "Optional: Pick apps (e.g. YouTube, Games, Work apps) so the sidebar automatically switches to \"${activeSet.name}\" whenever you use them.",
+                            "Optional: Pick apps so the sidebar automatically switches to \"${activeSet.name}\" whenever you use them.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -306,7 +337,7 @@ fun ShortcutsTab(
         item(key = "add_items_bar") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Items in \"${activeSet.name}\"",
+                    "Items in \"${activeSet.name}\" (drag ☰ to reorder)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -334,14 +365,14 @@ fun ShortcutsTab(
                             editingFolder = null
                             showFolderDialog = true
                         },
-                        label = { Text("Sub-Folder") },
+                        label = { Text("Folder") },
                         leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
                     )
                 }
             }
         }
 
-        // 3. ITEMS LIST WITH REAL ICONS & OFFICIAL NAMES ONLY
+        // 3. ITEMS LIST WITH DRAG-AND-DROP REORDERING & REAL ICONS
         if (activeSet.items.isEmpty()) {
             item(key = "empty_items") {
                 Box(
@@ -357,9 +388,19 @@ fun ShortcutsTab(
                 }
             }
         } else {
-            items(activeSet.items, key = { it.id }) { item ->
-                val index = activeSet.items.indexOf(item)
-                Card(shape = RoundedCornerShape(14.dp)) {
+            itemsIndexed(activeSet.items, key = { _, item -> item.id }) { index, item ->
+                val isDragging = draggingIndex == index
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 8.dp else 1.dp),
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY else 0f
+                            scaleX = if (isDragging) 1.02f else 1f
+                            scaleY = if (isDragging) 1.02f else 1f
+                        }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -369,9 +410,69 @@ fun ShortcutsTab(
                                     showFolderDialog = true
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Drag handle (smooth drag-and-drop without up/down arrows)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .pointerInput(item.id) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            val curIdx = latestItems.indexOfFirst { it.id == item.id }
+                                            if (curIdx >= 0) {
+                                                draggingIndex = curIdx
+                                                dragOffsetY = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            draggingIndex = -1
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingIndex = -1
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            if (draggingIndex < 0) return@detectDragGestures
+                                            dragOffsetY += dragAmount.y
+                                            val curList = latestItems
+                                            if (dragOffsetY > itemHeightPx * 0.65f && draggingIndex < curList.lastIndex) {
+                                                val from = draggingIndex
+                                                val to = from + 1
+                                                val mutable = curList.toMutableList()
+                                                val moved = mutable.removeAt(from)
+                                                mutable.add(to, moved)
+                                                draggingIndex = to
+                                                dragOffsetY -= itemHeightPx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                updateActiveSet { it.copy(items = mutable) }
+                                            } else if (dragOffsetY < -itemHeightPx * 0.65f && draggingIndex > 0) {
+                                                val from = draggingIndex
+                                                val to = from - 1
+                                                val mutable = curList.toMutableList()
+                                                val moved = mutable.removeAt(from)
+                                                mutable.add(to, moved)
+                                                draggingIndex = to
+                                                dragOffsetY += itemHeightPx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                updateActiveSet { it.copy(items = mutable) }
+                                            }
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
                         ShortcutItemIcon(item = item, size = 40.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -383,7 +484,7 @@ fun ShortcutsTab(
                             )
                             val subtitle = when (item) {
                                 is ShortcutItem.AppShortcut -> "App"
-                                is ShortcutItem.FolderShortcut -> "Sub-Folder · ${item.items.size} items (tap to edit)"
+                                is ShortcutItem.FolderShortcut -> "Folder · ${item.items.size} apps (tap to edit)"
                                 is ShortcutItem.QuickToggleShortcut -> "Quick Toggle"
                                 is ShortcutItem.SystemActionShortcut -> "System Action · Accessibility"
                             }
@@ -394,32 +495,6 @@ fun ShortcutsTab(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                        IconButton(
-                            enabled = index > 0,
-                            onClick = {
-                                updateActiveSet { s ->
-                                    val mutable = s.items.toMutableList()
-                                    val removed = mutable.removeAt(index)
-                                    mutable.add(index - 1, removed)
-                                    s.copy(items = mutable)
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "Move up")
-                        }
-                        IconButton(
-                            enabled = index < activeSet.items.lastIndex,
-                            onClick = {
-                                updateActiveSet { s ->
-                                    val mutable = s.items.toMutableList()
-                                    val removed = mutable.removeAt(index)
-                                    mutable.add(index + 1, removed)
-                                    s.copy(items = mutable)
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "Move down")
                         }
                         IconButton(
                             onClick = {
@@ -442,10 +517,7 @@ fun ShortcutsTab(
             placeholder = "e.g. Work, Gaming, Media",
             onDismiss = { showNewSetDialog = false },
             onConfirm = { name ->
-                val newSet = ShortcutSet(
-                    id = UUID.randomUUID().toString(),
-                    name = name
-                )
+                val newSet = ShortcutSet(id = UUID.randomUUID().toString(), name = name)
                 onUpdateSettings { it.copy(shortcutSets = it.normalized().shortcutSets + newSet) }
                 selectedSetId = newSet.id
                 showNewSetDialog = false
@@ -467,11 +539,11 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Scenario Auto-Switch Apps Picker (real icons, official names only)
+    // Tall Dialog: Scenario Auto-Switch Apps Picker
     if (showScenarioAppsDialog) {
         MultiAppPickerDialog(
-            title = "Auto-Switch Apps for \"${activeSet.name}\"",
-            subtitle = "When you open the sidebar while using any checked app, it will automatically switch to this Shortcut Set.",
+            title = "Auto-Switch Apps · ${activeSet.name}",
+            subtitle = "Opening the sidebar while using any checked app switches to this set.",
             apps = allApps,
             initialSelectedPackages = activeSet.triggerAppPackages,
             onDismiss = { showScenarioAppsDialog = false },
@@ -482,7 +554,7 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add Single App (real icons, official names only)
+    // Tall Dialog: Add Single App
     if (showAppPicker) {
         AppPickerDialog(
             apps = allApps,
@@ -499,7 +571,7 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Sub-Folder Editor (real icons, official names only)
+    // Tall Dialog: Folder Editor with Drag-and-Drop App Ordering
     if (showFolderDialog) {
         FolderEditorDialog(
             existing = editingFolder,
@@ -523,7 +595,7 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add Quick Toggle (with colored icons!)
+    // Dialog: Add Quick Toggle (with colored icons)
     if (showToggleDialog) {
         AlertDialog(
             onDismissRequest = { showToggleDialog = false },
@@ -560,7 +632,7 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add System Action (with colored icons!)
+    // Dialog: Add System Action (with colored icons)
     if (showSystemDialog) {
         AlertDialog(
             onDismissRequest = { showSystemDialog = false },
@@ -697,11 +769,20 @@ private fun AppPickerDialog(
         else apps.filter { it.label.contains(query, ignoreCase = true) }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose an App") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.84f),
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text("Choose an App", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -709,8 +790,8 @@ private fun AppPickerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(filtered, key = { it.packageName }) { app ->
                         Row(
                             modifier = Modifier
@@ -731,12 +812,18 @@ private fun AppPickerDialog(
                         HorizontalDivider()
                     }
                 }
+                // Compact bottom bar
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+                        Text("Close")
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
         }
-    )
+    }
 }
 
 @Composable
@@ -755,11 +842,19 @@ private fun MultiAppPickerDialog(
         else apps.filter { it.label.contains(query, ignoreCase = true) }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.86f),
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -769,8 +864,8 @@ private fun MultiAppPickerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(filtered, key = { it.packageName }) { app ->
                         val checked = selected.contains(app.packageName)
                         Row(
@@ -780,7 +875,7 @@ private fun MultiAppPickerDialog(
                                     if (checked) selected.remove(app.packageName)
                                     else selected.add(app.packageName)
                                 }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
@@ -793,23 +888,36 @@ private fun MultiAppPickerDialog(
                                     }
                                 }
                             )
-                            AppIconImage(packageName = app.packageName, label = app.label, size = 32.dp)
+                            AppIconImage(packageName = app.packageName, label = app.label, size = 34.dp)
                             Spacer(Modifier.width(10.dp))
                             Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
+                // Compact bottom Cancel / Save bar
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = { onSave(selected.toList()) },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text("Save (${selected.size})")
+                    }
+                }
             }
-        },
-        confirmButton = {
-            FilledTonalButton(onClick = { onSave(selected.toList()) }) {
-                Text("Save (${selected.size})")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }
 
 @Composable
@@ -819,24 +927,46 @@ private fun FolderEditorDialog(
     onDismiss: () -> Unit,
     onSave: (ShortcutItem.FolderShortcut) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val rowHeightPx = with(density) { 48.dp.toPx() }
+
     var name by remember { mutableStateOf(existing?.label ?: "My Folder") }
     var query by remember { mutableStateOf("") }
+    var tabIndex by remember { mutableIntStateOf(if (existing?.items?.isNotEmpty() == true) 0 else 1) }
+
     val selectedPackages = remember {
         mutableStateListOf<String>().apply {
             existing?.items?.filterIsInstance<ShortcutItem.AppShortcut>()?.forEach { add(it.packageName) }
         }
     }
 
+    var dragIdx by remember { mutableIntStateOf(-1) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
+
     val filtered = remember(apps, query) {
         if (query.isBlank()) apps
         else apps.filter { it.label.contains(query, ignoreCase = true) }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New Sub-Folder" else "Edit Sub-Folder") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.86f),
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(
+                    if (existing == null) "New Folder" else "Edit Folder",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -845,71 +975,178 @@ private fun FolderEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Filter apps...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        val checked = selectedPackages.contains(app.packageName)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (checked) selectedPackages.remove(app.packageName)
-                                    else selectedPackages.add(app.packageName)
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { isChecked ->
-                                    if (isChecked) {
-                                        if (!selectedPackages.contains(app.packageName)) selectedPackages.add(app.packageName)
-                                    } else {
-                                        selectedPackages.remove(app.packageName)
-                                    }
-                                }
-                            )
-                            AppIconImage(packageName = app.packageName, label = app.label, size = 30.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            FilledTonalButton(
-                onClick = {
-                    val chosen = selectedPackages.mapNotNull { pkg ->
-                        apps.find { it.packageName == pkg }?.let { app ->
-                            ShortcutItem.AppShortcut(
-                                id = UUID.randomUUID().toString(),
-                                packageName = app.packageName,
-                                label = app.label
-                            )
-                        }
-                    }
-                    onSave(
-                        ShortcutItem.FolderShortcut(
-                            id = existing?.id ?: UUID.randomUUID().toString(),
-                            label = name.trim().ifEmpty { "Folder" },
-                            items = chosen
-                        )
+
+                // Toggle between "Order Selected Apps (drag)" and "Add / Remove Apps"
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = tabIndex == 0,
+                        onClick = { tabIndex = 0 },
+                        label = { Text("Order (${selectedPackages.size})") }
+                    )
+                    FilterChip(
+                        selected = tabIndex == 1,
+                        onClick = { tabIndex = 1 },
+                        label = { Text("Add / Remove Apps") }
                     )
                 }
-            ) {
-                Text("Save (${selectedPackages.size})")
+
+                Spacer(Modifier.height(6.dp))
+
+                if (tabIndex == 0) {
+                    if (selectedPackages.isEmpty()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("No apps in this folder yet. Switch to \"Add / Remove Apps\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Text(
+                            "Drag ☰ to reorder apps inside this folder",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            itemsIndexed(selectedPackages, key = { _, pkg -> pkg }) { index, pkg ->
+                                val app = apps.firstOrNull { it.packageName == pkg }
+                                val label = app?.label ?: pkg
+                                val isDragging = dragIdx == index
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .zIndex(if (isDragging) 1f else 0f)
+                                        .graphicsLayer { translationY = if (isDragging) dragDy else 0f }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .pointerInput(pkg) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        val cur = selectedPackages.indexOf(pkg)
+                                                        if (cur >= 0) {
+                                                            dragIdx = cur
+                                                            dragDy = 0f
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        }
+                                                    },
+                                                    onDragEnd = { dragIdx = -1; dragDy = 0f },
+                                                    onDragCancel = { dragIdx = -1; dragDy = 0f },
+                                                    onDrag = { change, amt ->
+                                                        change.consume()
+                                                        if (dragIdx < 0) return@detectDragGestures
+                                                        dragDy += amt.y
+                                                        if (dragDy > rowHeightPx * 0.65f && dragIdx < selectedPackages.lastIndex) {
+                                                            val moved = selectedPackages.removeAt(dragIdx)
+                                                            selectedPackages.add(dragIdx + 1, moved)
+                                                            dragIdx += 1
+                                                            dragDy -= rowHeightPx
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        } else if (dragDy < -rowHeightPx * 0.65f && dragIdx > 0) {
+                                                            val moved = selectedPackages.removeAt(dragIdx)
+                                                            selectedPackages.add(dragIdx - 1, moved)
+                                                            dragIdx -= 1
+                                                            dragDy += rowHeightPx
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                    }
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.DragHandle, contentDescription = "Drag", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    AppIconImage(packageName = pkg, label = label, size = 32.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    IconButton(onClick = { selectedPackages.remove(pkg) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove")
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search apps...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(modifier = Modifier.weight(1f)) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val checked = selectedPackages.contains(app.packageName)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (checked) selectedPackages.remove(app.packageName)
+                                        else selectedPackages.add(app.packageName)
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isChecked ->
+                                        if (isChecked) {
+                                            if (!selectedPackages.contains(app.packageName)) selectedPackages.add(app.packageName)
+                                        } else {
+                                            selectedPackages.remove(app.packageName)
+                                        }
+                                    }
+                                )
+                                AppIconImage(packageName = app.packageName, label = app.label, size = 32.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+
+                // Compact bottom Cancel / Save bar
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    FilledTonalButton(
+                        onClick = {
+                            val chosen = selectedPackages.mapNotNull { pkg ->
+                                apps.find { it.packageName == pkg }?.let { app ->
+                                    ShortcutItem.AppShortcut(
+                                        id = UUID.randomUUID().toString(),
+                                        packageName = app.packageName,
+                                        label = app.label
+                                    )
+                                }
+                            }
+                            onSave(
+                                ShortcutItem.FolderShortcut(
+                                    id = existing?.id ?: UUID.randomUUID().toString(),
+                                    label = name.trim().ifEmpty { "Folder" },
+                                    items = chosen
+                                )
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text("Save (${selectedPackages.size})")
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }

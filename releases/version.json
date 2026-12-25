@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "0.5.1-prototype",
+  "versionCode": 7,
+  "versionName": "0.6.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "c04635a7aa1b1e140decfda83ad09def9931204c94abd515fb4263e866a80500",
-  "releaseNotes": "• Fixed sidebar becoming unresponsive after an in-place app update (auto-restarts on MY_PACKAGE_REPLACED)\n• Added automatic service self-heal whenever the app opens or resumes\n• Formatted in-app release notes as bullet points"
+  "sha256": "dd49e983b9702b2ce8d9874705b9221f4c4fa6c45956449523ad446d72b17b05",
+  "releaseNotes": "• Dynamic zero-overlap Pie Menu with compact flower-petal outer ring for Recent Apps\n• Fixed Gear (⚙) button in Grid Panel and hugged Grid/Dock icons close to the triggering edge\n• Slim Floating Dock uses 2 columns when Recent Apps is on (inside = Set, outside = Recent) and stays inside screen bounds\n• Added optional 2nd Trigger Zone (+ / -) per edge\n• Added Pop Out at Touch Point vs. Centered option\n• Fixed release-to-close bug when Keep Open After Lifting Finger is OFF\n• Drag-and-drop reordering in Shortcut Sets & Folders (removed up/down arrows; renamed Sub-Folder to Folder)\n• Added scenario badge icons (✦) on Shortcut Sets and taller compact app pickers\n• Added 7 curated trendy color presets per layout"
 }
