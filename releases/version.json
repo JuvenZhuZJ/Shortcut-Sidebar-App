@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "0.7.0-prototype",
+  "versionCode": 9,
+  "versionName": "0.7.1-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "907de30a7547b413f4c1a13ca49e3796fad5d6ae22f9c8caed723c229c923bfe",
-  "releaseNotes": "• Fixed auto-fold when Keep Open After Lifting Finger is OFF (never stays stuck open on tap/swipe release)\n• Fixed Grid Panel & Slim Dock cropping near top/bottom edges with safe layout-aware clamping\n• Unified Trigger Zone Bar displays Zone 1 & optional Zone 2 together on one 0%–100% track\n• 8 larger curated theme presets in a clean 2-column grid + Save Your Own Custom Themes\n• Opacity slider now starts at 0% on the left (fully transparent floating icons)\n• Added optional Screen Dimming toggle & intensity slider when sidebar opens\n• Added L & R edge badges alongside ✦ scenario badges on Shortcut Sets\n• Redesigned app icon with a playful blooming edge fan"
+  "sha256": "7a5f771370b7d6ec498bac5778f80e4b86f3da75de42c63192276045cb2ebe55",
+  "releaseNotes": "• Restored original sidebar app icon design, scaled & centered cleanly inside Android's 66dp circular adaptive safe zone so it fits Circle, Squircle, Teardrop, and all icon shapes\n• Fixed edge handle tap responsiveness when Keep Open After Lifting Finger is OFF (tap now always opens reliably while swipe still honors auto-fold)"
 }

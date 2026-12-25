@@ -4,46 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Playful translucent radial fan blooming from the right edge -->
+    <!-- Centered cleanly inside Android's 66dp circular adaptive icon safe zone (x=29..79, y=34..74) -->
+    <!-- Right edge bar pill -->
     <path
-        android:fillColor="#38FFFFFF"
-        android:pathData="M82,22 C54,22 30,36 30,54 C30,72 54,86 82,86 Z" />
-
-    <!-- Curved edge swipe pill on the right -->
+        android:fillColor="#8AB4F8"
+        android:pathData="M71.5,35 L75.5,35 A3.5,3.5 0 0,1 79,38.5 L79,69.5 A3.5,3.5 0 0,1 75.5,73 L71.5,73 A3.5,3.5 0 0,1 68,69.5 L68,38.5 A3.5,3.5 0 0,1 71.5,35 Z" />
+    <!-- Sidebar panel card -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M78,34 L82,34 A4,4 0 0,1 86,38 L86,70 A4,4 0 0,1 82,74 L78,74 A4,4 0 0,1 74,70 L74,38 A4,4 0 0,1 78,34 Z" />
-
-    <!-- 4 playful blooming petal orbs fanned out from the edge -->
-    <!-- Top petal: Coral Pink -->
-    <path
-        android:fillColor="#FF6B8B"
-        android:pathData="M56,33 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
-    <!-- Upper-mid petal: Sunny Gold -->
-    <path
-        android:fillColor="#FFD166"
-        android:pathData="M37,46 m-9.5,0 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0" />
-    <!-- Lower-mid petal: Mint Teal -->
-    <path
-        android:fillColor="#4ECDC4"
-        android:pathData="M37,65 m-9.5,0 a9.5,9.5 0 1,0 19,0 a9.5,9.5 0 1,0 -19,0" />
-    <!-- Bottom petal: Sky Cyan -->
-    <path
-        android:fillColor="#60A5FA"
-        android:pathData="M56,76 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
-
-    <!-- Cute sparkle accents inside petals -->
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M53,30 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M34,43 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M34,62 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M53,73 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+        android:fillColor="#E8F0FE"
+        android:pathData="M35,35 L59,35 A6,6 0 0,1 65,41 L65,67 A6,6 0 0,1 59,73 L35,73 A6,6 0 0,1 29,67 L29,41 A6,6 0 0,1 35,35 Z" />
+    <!-- 2x2 shortcut dots -->
+    <path android:fillColor="#1A73E8" android:pathData="M39.5,46 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+    <path android:fillColor="#34A853" android:pathData="M54.5,46 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+    <path android:fillColor="#FBBC04" android:pathData="M39.5,62 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+    <path android:fillColor="#EA4335" android:pathData="M54.5,62 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
 </vector>

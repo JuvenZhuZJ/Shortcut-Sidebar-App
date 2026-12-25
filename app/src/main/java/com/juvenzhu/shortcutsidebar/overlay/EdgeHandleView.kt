@@ -138,18 +138,6 @@ class EdgeHandleView(
                 isPressedState = true
                 updateVisuals()
                 invalidate()
-
-                // When auto-fold mode (stayOpenOnRelease == false) is active with TAP trigger,
-                // open immediately on touch-down so lifting the finger folds it right back up.
-                if (!edgeConfig.stayOpenOnRelease && edgeConfig.triggerMode == TriggerMode.TAP) {
-                    triggeredSwipe = true
-                    forwardingRadialDrag = true
-                    if (hapticEnabled) {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
-                    onOpenSwiped(edgeConfig, event.rawY)
-                    onRadialDragMove(event.rawX, event.rawY)
-                }
                 return true
             }
 
@@ -161,7 +149,7 @@ class EdgeHandleView(
                 if (!triggeredSwipe && edgeConfig.triggerMode != TriggerMode.TAP) {
                     val dx = event.rawX - downRawX
                     val inwardDx = if (edgeConfig.side == EdgeSide.RIGHT) -dx else dx
-                    val threshold = if (!edgeConfig.stayOpenOnRelease) 12f * density else swipeThresholdPx
+                    val threshold = if (!edgeConfig.stayOpenOnRelease) 14f * density else swipeThresholdPx
                     if (inwardDx >= threshold) {
                         triggeredSwipe = true
                         if (hapticEnabled) {
@@ -188,10 +176,10 @@ class EdgeHandleView(
                     return true
                 }
 
-                // Only allow tap-to-open-and-stay on ACTION_UP when stayOpenOnRelease is enabled!
-                if (!triggeredSwipe && edgeConfig.stayOpenOnRelease && edgeConfig.triggerMode != TriggerMode.SWIPE_IN) {
+                // Tapping the edge handle always opens the sidebar when TAP or BOTH trigger mode is active
+                if (!triggeredSwipe && edgeConfig.triggerMode != TriggerMode.SWIPE_IN) {
                     val moved = abs(event.rawX - downRawX) + abs(event.rawY - downRawY)
-                    if (moved < touchSlop * 2f) {
+                    if (moved < touchSlop * 2.5f) {
                         if (hapticEnabled) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
