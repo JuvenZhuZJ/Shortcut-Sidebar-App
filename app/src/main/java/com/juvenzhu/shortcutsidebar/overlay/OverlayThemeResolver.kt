@@ -24,7 +24,9 @@ object OverlayThemeResolver {
     fun resolve(context: Context, style: LayoutStyleConfig): OverlayPalette {
         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val alpha = (style.panelOpacity.coerceIn(0.35f, 1.0f) * 255).toInt()
+        val alpha = (style.panelOpacity.coerceIn(0f, 1f) * 255).toInt()
+        val cardAlpha = if (alpha == 0) 0 else (alpha * 0.92f).toInt().coerceIn(24, 255)
+        val borderAlphaScale = style.panelOpacity.coerceIn(0f, 1f)
 
         return when (style.visualTheme) {
             VisualThemeMode.MATERIAL_YOU -> {
@@ -43,10 +45,10 @@ object OverlayThemeResolver {
                     )
                     val text = if (isDark) Color.parseColor("#ECEFF4") else Color.parseColor("#1A1C1E")
                     val secondary = ColorUtils.setAlphaComponent(text, 175)
-                    val border = ColorUtils.setAlphaComponent(accent, if (isDark) 75 else 65)
+                    val border = ColorUtils.setAlphaComponent(accent, ((if (isDark) 75 else 65) * borderAlphaScale).toInt())
                     OverlayPalette(
                         panelBackground = ColorUtils.setAlphaComponent(bgBase, alpha),
-                        cardBackground = ColorUtils.setAlphaComponent(cardBase, (alpha * 0.9f).toInt().coerceIn(80, 255)),
+                        cardBackground = ColorUtils.setAlphaComponent(cardBase, cardAlpha),
                         borderColor = border,
                         textColor = text,
                         secondaryTextColor = secondary,
@@ -54,10 +56,10 @@ object OverlayThemeResolver {
                         handleColor = accent
                     )
                 } else {
-                    resolveDarkGlass(alpha)
+                    resolveDarkGlass(alpha, cardAlpha, borderAlphaScale)
                 }
             }
-            VisualThemeMode.DARK_GLASS -> resolveDarkGlass(alpha)
+            VisualThemeMode.DARK_GLASS -> resolveDarkGlass(alpha, cardAlpha, borderAlphaScale)
             VisualThemeMode.CUSTOM -> {
                 val baseRgb = (style.customBgColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
                 val cardRgb = (style.customCardColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
@@ -67,8 +69,8 @@ object OverlayThemeResolver {
                 val text = if (isLightBg) Color.parseColor("#14171F") else Color.parseColor("#F5F7FA")
                 OverlayPalette(
                     panelBackground = ColorUtils.setAlphaComponent(baseRgb, alpha),
-                    cardBackground = ColorUtils.setAlphaComponent(cardRgb, (alpha * 0.94f).toInt().coerceIn(85, 255)),
-                    borderColor = ColorUtils.setAlphaComponent(accentRgb, 95),
+                    cardBackground = ColorUtils.setAlphaComponent(cardRgb, cardAlpha),
+                    borderColor = ColorUtils.setAlphaComponent(accentRgb, (95 * borderAlphaScale).toInt()),
                     textColor = text,
                     secondaryTextColor = ColorUtils.setAlphaComponent(text, 175),
                     accentColor = accentRgb,
@@ -78,13 +80,13 @@ object OverlayThemeResolver {
         }
     }
 
-    private fun resolveDarkGlass(alpha: Int): OverlayPalette {
+    private fun resolveDarkGlass(alpha: Int, cardAlpha: Int, borderAlphaScale: Float): OverlayPalette {
         val bgBase = Color.parseColor("#141822")
         val cardBase = Color.parseColor("#222838")
         return OverlayPalette(
             panelBackground = ColorUtils.setAlphaComponent(bgBase, alpha),
-            cardBackground = ColorUtils.setAlphaComponent(cardBase, (alpha * 0.92f).toInt().coerceIn(90, 255)),
-            borderColor = Color.parseColor("#40FFFFFF"),
+            cardBackground = ColorUtils.setAlphaComponent(cardBase, cardAlpha),
+            borderColor = ColorUtils.setAlphaComponent(Color.WHITE, (64 * borderAlphaScale).toInt()),
             textColor = Color.parseColor("#F2F5FA"),
             secondaryTextColor = Color.parseColor("#B0B9C8"),
             accentColor = Color.parseColor("#8AB4F8"),

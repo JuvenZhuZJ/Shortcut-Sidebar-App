@@ -256,10 +256,18 @@ class SidebarOverlayService : Service() {
         }
     }
 
+    private fun currentScrimAlpha(): Int =
+        if (currentSettings.dimScreenOnOpen) {
+            (currentSettings.screenDimAmount.coerceIn(0.05f, 0.80f) * 255f).toInt()
+        } else {
+            0
+        }
+
     private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float, openedBySwipe: Boolean) {
         dismissActiveOverlay()
         val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
         val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
+        val scrimAlpha = currentScrimAlpha()
         val foregroundPkg = if (edge.enableScenarioAutoSwitch) {
             InstalledAppsProvider.getForegroundAppPackage(this)
         } else {
@@ -272,8 +280,6 @@ class SidebarOverlayService : Service() {
             emptyList()
         }
 
-        // If opened via swipe and handle will forward drag events, keep overlay non-touchable until finger lifts
-        // so Android NEVER sends ACTION_CANCEL to EdgeHandleView mid-swipe!
         val handleForwardsDrag = openedBySwipe && (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edge.stayOpenOnRelease)
 
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
@@ -300,6 +306,7 @@ class SidebarOverlayService : Service() {
                 hoverSwitchDelayMs = edge.radialHoverSwitchDelayMs,
                 stayOpenOnRelease = edge.stayOpenOnRelease,
                 palette = palette,
+                scrimAlpha = scrimAlpha,
                 iconSizeDp = layoutStyleConfig.iconSizeDp,
                 radialScale = layoutStyleConfig.radialScale,
                 hapticEnabled = currentSettings.hapticFeedback,
@@ -324,6 +331,7 @@ class SidebarOverlayService : Service() {
                 style = layoutStyleConfig,
                 hapticFeedback = currentSettings.hapticFeedback,
                 palette = palette,
+                scrimAlpha = scrimAlpha,
                 recentApps = recentApps,
                 onItemClicked = { item ->
                     dismissActiveOverlay()
@@ -361,6 +369,7 @@ class SidebarOverlayService : Service() {
             style = gridStyle,
             hapticFeedback = currentSettings.hapticFeedback,
             palette = palette,
+            scrimAlpha = currentScrimAlpha(),
             recentApps = emptyList(),
             onItemClicked = { item ->
                 dismissActiveOverlay()

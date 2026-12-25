@@ -681,18 +681,30 @@ private fun EdgesTab(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     sets.forEach { set ->
+                        val isLeft = settings.leftEdge.assignedSetId == set.id
+                        val isRight = settings.rightEdge.assignedSetId == set.id
+                        val hasScenario = set.triggerAppPackages.isNotEmpty()
                         FilterChip(
                             selected = edge.assignedSetId == set.id,
                             onClick = { onUpdateEdge(edge.copy(assignedSetId = set.id)) },
                             label = { Text("${set.name} (${set.items.size})") },
-                            trailingIcon = if (set.triggerAppPackages.isNotEmpty()) {
+                            trailingIcon = if (isLeft || isRight || hasScenario) {
                                 {
-                                    Icon(
-                                        Icons.Default.AutoAwesome,
-                                        contentDescription = "Has scenario",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        if (isLeft) EdgeBadgePill("L")
+                                        if (isRight) EdgeBadgePill("R")
+                                        if (hasScenario) {
+                                            Icon(
+                                                Icons.Default.AutoAwesome,
+                                                contentDescription = "Has scenario",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             } else null
                         )
@@ -843,50 +855,26 @@ private fun EdgesTab(
 
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val topPct = (edge.handleTopFraction.coerceIn(0f, 0.99f) * 100f).roundToInt()
-                val bottomPct = (edge.handleBottomFraction.coerceIn(edge.handleTopFraction + 0.01f, 1f) * 100f).roundToInt()
-
-                Text("Edge Handle Trigger Zones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Edge Handle Trigger Zone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Set the exact top & bottom bounds (0% = very top, 100% = very bottom). Optionally add a 2nd zone so there can be a gap in between.",
+                    "Drag the thumbs on the bar to set the top & bottom trigger bounds. Add a 2nd zone to display both on the same bar with a gap in between.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Text(
-                    text = "Zone 1 · Top: $topPct%  ·  Bottom: $bottomPct%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                RangeSlider(
-                    value = edge.handleTopFraction.coerceIn(0f, 0.98f)..edge.handleBottomFraction.coerceIn(0.02f, 1f),
-                    onValueChange = { range ->
-                        val t = range.start.coerceIn(0f, 0.98f)
-                        val b = range.endInclusive.coerceIn((t + 0.02f).coerceAtMost(1f), 1f)
+                UnifiedTriggerZoneBar(
+                    zone1Top = edge.handleTopFraction,
+                    zone1Bottom = edge.handleBottomFraction,
+                    zone2Enabled = edge.secondaryZoneEnabled,
+                    zone2Top = edge.secondaryTopFraction,
+                    zone2Bottom = edge.secondaryBottomFraction,
+                    onZone1Change = { t, b ->
                         onUpdateEdge(edge.copy(handleTopFraction = t, handleBottomFraction = b))
                     },
-                    valueRange = 0f..1f
+                    onZone2Change = { t, b ->
+                        onUpdateEdge(edge.copy(secondaryTopFraction = t, secondaryBottomFraction = b))
+                    }
                 )
-
-                if (edge.secondaryZoneEnabled) {
-                    val top2Pct = (edge.secondaryTopFraction.coerceIn(0f, 0.99f) * 100f).roundToInt()
-                    val bottom2Pct = (edge.secondaryBottomFraction.coerceIn(edge.secondaryTopFraction + 0.01f, 1f) * 100f).roundToInt()
-                    HorizontalDivider()
-                    Text(
-                        text = "Zone 2 · Top: $top2Pct%  ·  Bottom: $bottom2Pct%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    RangeSlider(
-                        value = edge.secondaryTopFraction.coerceIn(0f, 0.98f)..edge.secondaryBottomFraction.coerceIn(0.02f, 1f),
-                        onValueChange = { range ->
-                            val t = range.start.coerceIn(0f, 0.98f)
-                            val b = range.endInclusive.coerceIn((t + 0.02f).coerceAtMost(1f), 1f)
-                            onUpdateEdge(edge.copy(secondaryTopFraction = t, secondaryBottomFraction = b))
-                        },
-                        valueRange = 0f..1f
-                    )
-                }
 
                 // + / - toggle button for 2nd trigger zone
                 OutlinedButton(

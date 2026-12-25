@@ -73,6 +73,7 @@ object SidebarPanelFactory {
         style: LayoutStyleConfig,
         hapticFeedback: Boolean,
         palette: OverlayPalette,
+        scrimAlpha: Int = 85,
         recentApps: List<InstalledAppInfo>,
         onItemClicked: (ShortcutItem) -> Unit,
         onRecentAppClicked: (InstalledAppInfo) -> Unit,
@@ -99,7 +100,7 @@ object SidebarPanelFactory {
         }
 
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.parseColor("#44000000"))
+            setBackgroundColor(Color.argb(scrimAlpha.coerceIn(0, 220), 0, 0, 0))
             setOnClickListener { onDismiss() }
         }
 
@@ -411,7 +412,8 @@ object SidebarPanelFactory {
 
         val horizontalGravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
         val edgeMargin = dp(4)
-        val safeVerticalMargin = dp(36)
+        val safeTop = dp(52)
+        val safeBottom = dp(56)
 
         val cardLp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -419,26 +421,41 @@ object SidebarPanelFactory {
         ).apply {
             if (edge.anchorToTouchPoint) {
                 gravity = horizontalGravity or Gravity.TOP
-                setMargins(edgeMargin, safeVerticalMargin, edgeMargin, safeVerticalMargin)
+                setMargins(edgeMargin, safeTop, edgeMargin, safeBottom)
             } else {
                 gravity = horizontalGravity or Gravity.CENTER_VERTICAL
-                setMargins(edgeMargin, safeVerticalMargin, edgeMargin, safeVerticalMargin)
+                setMargins(edgeMargin, safeTop, edgeMargin, safeBottom)
             }
         }
 
         root.addView(card, cardLp)
 
-        // Position vertically at finger touch point once measured, clamped safely inside screen
+        // Position vertically at finger touch point, strictly clamped so top & bottom NEVER get cropped
         if (edge.anchorToTouchPoint) {
+            fun clampCardVertically(containerH: Int, cardH: Int) {
+                if (containerH <= 0 || cardH <= 0) return
+                val maxTop = (containerH - cardH - safeBottom).coerceAtLeast(safeTop)
+                val desiredTop = (anchorYRaw - cardH / 2f).toInt().coerceIn(safeTop, maxTop)
+                val lp = card.layoutParams as? FrameLayout.LayoutParams ?: return
+                if (lp.topMargin != desiredTop) {
+                    lp.topMargin = desiredTop
+                    card.layoutParams = lp
+                }
+            }
+
+            // Initial pre-measure pass so first frame is already positioned accurately
             card.measure(
                 View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(screenHeight, View.MeasureSpec.AT_MOST)
+                View.MeasureSpec.makeMeasureSpec((screenHeight - safeTop - safeBottom).coerceAtLeast(dp(120)), View.MeasureSpec.AT_MOST)
             )
-            val measuredH = card.measuredHeight.coerceAtMost(screenHeight - safeVerticalMargin * 2)
-            val desiredTop = (anchorYRaw - measuredH / 2f).toInt()
-                .coerceIn(safeVerticalMargin, (screenHeight - measuredH - safeVerticalMargin).coerceAtLeast(safeVerticalMargin))
-            cardLp.topMargin = desiredTop
-            card.layoutParams = cardLp
+            clampCardVertically(screenHeight, card.measuredHeight)
+
+            // Exact post-layout pass using real window & card height so nothing can ever clip
+            card.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                val actualCardH = bottom - top
+                val actualRootH = if (root.height > 0) root.height else screenHeight
+                clampCardVertically(actualRootH, actualCardH)
+            }
         }
 
         // Smooth slide-in animation from the active edge

@@ -163,19 +163,21 @@ fun ShortcutsTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Shortcut Sets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Save multiple sets, assign to edges, or auto-switch per app (✦ = has scenario)",
+                                "L = Left Edge · R = Right Edge · ✦ = App Scenario",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
-                    // Set selector chips (with scenario badge icon if triggerAppPackages is non-empty)
+                    // Set selector chips (with L, R, and Scenario ✦ badges)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         sets.forEach { set ->
+                            val isLeft = settings.leftEdge.assignedSetId == set.id
+                            val isRight = settings.rightEdge.assignedSetId == set.id
                             val hasScenario = set.triggerAppPackages.isNotEmpty()
                             FilterChip(
                                 selected = set.id == activeSet.id,
@@ -184,14 +186,27 @@ fun ShortcutsTab(
                                 leadingIcon = if (set.id == activeSet.id) {
                                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                 } else null,
-                                trailingIcon = if (hasScenario) {
+                                trailingIcon = if (isLeft || isRight || hasScenario) {
                                     {
-                                        Icon(
-                                            Icons.Default.AutoAwesome,
-                                            contentDescription = "Auto-switch scenario assigned",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            if (isLeft) {
+                                                EdgeBadgePill("L")
+                                            }
+                                            if (isRight) {
+                                                EdgeBadgePill("R")
+                                            }
+                                            if (hasScenario) {
+                                                Icon(
+                                                    Icons.Default.AutoAwesome,
+                                                    contentDescription = "Auto-switch scenario assigned",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 } else null
                             )
@@ -672,6 +687,22 @@ fun ShortcutsTab(
             confirmButton = {
                 TextButton(onClick = { showSystemDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+}
+
+@Composable
+fun EdgeBadgePill(letter: String) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
         )
     }
 }

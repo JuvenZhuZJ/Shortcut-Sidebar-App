@@ -1,7 +1,7 @@
 {
-  "versionCode": 7,
-  "versionName": "0.6.0-prototype",
+  "versionCode": 8,
+  "versionName": "0.7.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "dd49e983b9702b2ce8d9874705b9221f4c4fa6c45956449523ad446d72b17b05",
-  "releaseNotes": "• Dynamic zero-overlap Pie Menu with compact flower-petal outer ring for Recent Apps\n• Fixed Gear (⚙) button in Grid Panel and hugged Grid/Dock icons close to the triggering edge\n• Slim Floating Dock uses 2 columns when Recent Apps is on (inside = Set, outside = Recent) and stays inside screen bounds\n• Added optional 2nd Trigger Zone (+ / -) per edge\n• Added Pop Out at Touch Point vs. Centered option\n• Fixed release-to-close bug when Keep Open After Lifting Finger is OFF\n• Drag-and-drop reordering in Shortcut Sets & Folders (removed up/down arrows; renamed Sub-Folder to Folder)\n• Added scenario badge icons (✦) on Shortcut Sets and taller compact app pickers\n• Added 7 curated trendy color presets per layout"
+  "sha256": "907de30a7547b413f4c1a13ca49e3796fad5d6ae22f9c8caed723c229c923bfe",
+  "releaseNotes": "• Fixed auto-fold when Keep Open After Lifting Finger is OFF (never stays stuck open on tap/swipe release)\n• Fixed Grid Panel & Slim Dock cropping near top/bottom edges with safe layout-aware clamping\n• Unified Trigger Zone Bar displays Zone 1 & optional Zone 2 together on one 0%–100% track\n• 8 larger curated theme presets in a clean 2-column grid + Save Your Own Custom Themes\n• Opacity slider now starts at 0% on the left (fully transparent floating icons)\n• Added optional Screen Dimming toggle & intensity slider when sidebar opens\n• Added L & R edge badges alongside ✦ scenario badges on Shortcut Sets\n• Redesigned app icon with a playful blooming edge fan"
 }

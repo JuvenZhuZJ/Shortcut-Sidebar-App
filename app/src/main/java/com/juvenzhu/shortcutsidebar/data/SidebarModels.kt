@@ -171,15 +171,31 @@ fun defaultShortcutSets(): List<ShortcutSet> = listOf(
 )
 
 @Serializable
+data class SavedTheme(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val bgColorArgb: Long,
+    val cardColorArgb: Long,
+    val accentColorArgb: Long,
+    val opacity: Float = 0.90f
+)
+
+@Serializable
 data class SidebarSettings(
     val serviceEnabled: Boolean = false,
     val startOnBoot: Boolean = true,
     val autoHideLandscape: Boolean = true,
     val hapticFeedback: Boolean = true,
+    /** When true, dims the background screen while any sidebar overlay is open */
+    val dimScreenOnOpen: Boolean = true,
+    /** Background dim intensity when dimScreenOnOpen is true (0.10f..0.75f) */
+    val screenDimAmount: Float = 0.35f,
     /** Independent style configs for each of the 3 layouts */
     val gridPanelStyle: LayoutStyleConfig = LayoutStyleConfig(),
     val slimDockStyle: LayoutStyleConfig = LayoutStyleConfig(cornerRadiusDp = 28),
     val radialPieStyle: LayoutStyleConfig = LayoutStyleConfig(),
+    /** User-saved custom color themes */
+    val savedThemes: List<SavedTheme> = emptyList(),
     val shortcutSets: List<ShortcutSet> = defaultShortcutSets(),
     /** When true, layout, trigger, handle range, recent apps, and Shortcut Set stay synced across Left & Right edges */
     val mirrorEdges: Boolean = false,

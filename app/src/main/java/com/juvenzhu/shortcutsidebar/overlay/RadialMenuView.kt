@@ -45,6 +45,7 @@ class RadialMenuView(
     private val hoverSwitchDelayMs: Int = 450,
     private val stayOpenOnRelease: Boolean = true,
     private val palette: OverlayPalette,
+    private val scrimAlpha: Int = 85,
     private val iconSizeDp: Int,
     private val radialScale: Float = 1.0f,
     private val hapticEnabled: Boolean,
@@ -72,7 +73,7 @@ class RadialMenuView(
     private var allNodes: List<RadialNode> = emptyList()
 
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#55000000")
+        color = Color.argb(scrimAlpha.coerceIn(0, 220), 0, 0, 0)
     }
     private val arcBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = palette.panelBackground
