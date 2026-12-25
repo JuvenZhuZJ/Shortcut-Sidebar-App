@@ -225,6 +225,12 @@ class SidebarOverlayService : Service() {
     private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
         dismissActiveOverlay()
         val palette = OverlayThemeResolver.resolve(this, currentSettings)
+        val foregroundPkg = if (edge.enableScenarioAutoSwitch) {
+            InstalledAppsProvider.getForegroundAppPackage(this)
+        } else {
+            null
+        }
+        val (resolvedSet, isAutoScenario) = currentSettings.resolveShortcutSet(edge, foregroundPkg)
         val recentApps = if (edge.showRecentApps) {
             InstalledAppsProvider.getRecentApps(this, edge.recentAppsCount)
         } else {
@@ -233,7 +239,7 @@ class SidebarOverlayService : Service() {
 
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
             val combinedItems = buildList {
-                addAll(edge.items)
+                addAll(resolvedSet.items)
                 if (edge.showRecentApps) {
                     recentApps.forEach { app ->
                         if (none { it is ShortcutItem.AppShortcut && it.packageName == app.packageName }) {
@@ -255,10 +261,10 @@ class SidebarOverlayService : Service() {
                 items = combinedItems,
                 palette = palette,
                 iconSizeDp = currentSettings.iconSizeDp,
+                radialScale = currentSettings.radialScale,
                 hapticEnabled = currentSettings.hapticFeedback,
                 onItemSelected = { item ->
                     if (item is ShortcutItem.FolderShortcut) {
-                        // Expand folder in grid overlay for clean access
                         openFolderPanel(edge, item, palette)
                     } else {
                         dismissActiveOverlay()
@@ -271,6 +277,9 @@ class SidebarOverlayService : Service() {
             SidebarPanelFactory.createPanelOverlay(
                 context = this,
                 edge = edge,
+                items = resolvedSet.items,
+                setName = resolvedSet.name,
+                isAutoScenario = isAutoScenario,
                 settings = currentSettings,
                 palette = palette,
                 recentApps = recentApps,
@@ -293,12 +302,14 @@ class SidebarOverlayService : Service() {
         dismissActiveOverlay()
         val folderEdge = edge.copy(
             layoutStyle = SidebarLayoutStyle.GRID_PANEL,
-            showRecentApps = false,
-            items = folder.items
+            showRecentApps = false
         )
         val panel = SidebarPanelFactory.createPanelOverlay(
             context = this,
             edge = folderEdge,
+            items = folder.items,
+            setName = folder.label,
+            isAutoScenario = false,
             settings = currentSettings,
             palette = palette,
             recentApps = emptyList(),

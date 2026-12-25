@@ -210,13 +210,13 @@ fun MainScreen(
                     permissions = permissions,
                     selectedSide = selectedEdgeSide,
                     onSelectSide = { selectedEdgeSide = it },
-                    onUpdateEdge = { updated -> onUpdateSettings { it.withEdge(updated) } }
+                    onUpdateEdge = { updated -> onUpdateSettings { it.withEdge(updated) } },
+                    onUpdateSettings = onUpdateSettings
                 )
                 2 -> ShortcutsTab(
                     settings = settings,
-                    selectedSide = selectedEdgeSide,
-                    onSelectSide = { selectedEdgeSide = it },
-                    onUpdateEdge = { updated -> onUpdateSettings { it.withEdge(updated) } }
+                    permissions = permissions,
+                    onUpdateSettings = onUpdateSettings
                 )
                 3 -> StyleAndPrivacyTab(
                     settings = settings,
@@ -585,10 +585,12 @@ private fun EdgesTab(
     permissions: PermissionSnapshot,
     selectedSide: EdgeSide,
     onSelectSide: (EdgeSide) -> Unit,
-    onUpdateEdge: (EdgeConfig) -> Unit
+    onUpdateEdge: (EdgeConfig) -> Unit,
+    onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
 ) {
     val context = LocalContext.current
     val edge = settings.edge(selectedSide)
+    val sets = settings.normalized().shortcutSets
 
     Column(
         modifier = Modifier
@@ -607,6 +609,62 @@ private fun EdgesTab(
                     val activeTag = if (settings.edge(side).enabled) " ●" else ""
                     Text("${side.displayName}$activeTag")
                 }
+            }
+        }
+
+        // Mirror Left & Right Edge Settings
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (settings.mirrorEdges) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                }
+            ),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SwitchRow(
+                    title = "Sync Left & Right Edge Settings",
+                    subtitle = "Both edges share identical layout, handle geometry, trigger, and Shortcut Set so you only set it up once",
+                    checked = settings.mirrorEdges,
+                    onCheckedChange = { enabled ->
+                        onUpdateSettings { current ->
+                            if (enabled) current.enableMirrorFrom(selectedSide)
+                            else current.copy(mirrorEdges = false)
+                        }
+                    }
+                )
+            }
+        }
+
+        // Assigned Shortcut Set & Scenario Auto-Switch
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (settings.mirrorEdges) "Shortcut Set (Both Edges)" else "Shortcut Set (${edge.side.displayName})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    sets.forEach { set ->
+                        FilterChip(
+                            selected = edge.assignedSetId == set.id,
+                            onClick = { onUpdateEdge(edge.copy(assignedSetId = set.id)) },
+                            label = { Text("${set.name} (${set.items.size})") }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                SwitchRow(
+                    title = "Auto-Switch by App Scenario",
+                    subtitle = "Automatically switch to a matching Shortcut Set when using specific apps",
+                    checked = edge.enableScenarioAutoSwitch,
+                    onCheckedChange = { onUpdateEdge(edge.copy(enableScenarioAutoSwitch = it)) }
+                )
             }
         }
 
@@ -757,532 +815,6 @@ private fun EdgesTab(
             }
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ShortcutsTab(
-    settings: SidebarSettings,
-    selectedSide: EdgeSide,
-    onSelectSide: (EdgeSide) -> Unit,
-    onUpdateEdge: (EdgeConfig) -> Unit
-) {
-    val context = LocalContext.current
-    val edge = settings.edge(selectedSide)
-
-    var allApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
-    LaunchedEffect(Unit) {
-        allApps = withContext(Dispatchers.IO) {
-            InstalledAppsProvider.loadLaunchableApps(context)
-        }
-    }
-
-    var showAppPicker by remember { mutableStateOf(false) }
-    var showFolderDialog by remember { mutableStateOf(false) }
-    var showToggleDialog by remember { mutableStateOf(false) }
-    var showSystemDialog by remember { mutableStateOf(false) }
-    var editingFolder by remember { mutableStateOf<ShortcutItem.FolderShortcut?>(null) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            EdgeSide.entries.forEachIndexed { idx, side ->
-                SegmentedButton(
-                    selected = selectedSide == side,
-                    onClick = { onSelectSide(side) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, EdgeSide.entries.size)
-                ) {
-                    Text("${side.displayName} (${settings.edge(side).items.size})")
-                }
-            }
-        }
-
-        // Quick Add Buttons
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            AssistChip(
-                onClick = { showAppPicker = true },
-                label = { Text("Add App") },
-                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            )
-            AssistChip(
-                onClick = {
-                    editingFolder = null
-                    showFolderDialog = true
-                },
-                label = { Text("New Folder") },
-                leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            )
-            AssistChip(
-                onClick = { showToggleDialog = true },
-                label = { Text("Quick Toggle") },
-                leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            )
-            AssistChip(
-                onClick = { showSystemDialog = true },
-                label = { Text("System Action") },
-                leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            )
-        }
-
-        if (edge.items.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "No shortcuts on ${edge.side.displayName} yet.\nUse the buttons above to add apps, folders, or toggles.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 16.dp)
-            ) {
-                items(edge.items, key = { it.id }) { item ->
-                    val index = edge.items.indexOf(item)
-                    Card(shape = RoundedCornerShape(14.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = item is ShortcutItem.FolderShortcut) {
-                                    if (item is ShortcutItem.FolderShortcut) {
-                                        editingFolder = item
-                                        showFolderDialog = true
-                                    }
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = when (item) {
-                                    is ShortcutItem.AppShortcut -> Icons.Default.Apps
-                                    is ShortcutItem.FolderShortcut -> Icons.Default.Folder
-                                    is ShortcutItem.QuickToggleShortcut -> Icons.Default.Tune
-                                    is ShortcutItem.SystemActionShortcut -> Icons.Default.Security
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                val sub = when (item) {
-                                    is ShortcutItem.AppShortcut -> "App · ${item.packageName}"
-                                    is ShortcutItem.FolderShortcut -> "Folder · ${item.items.size} items (tap to edit)"
-                                    is ShortcutItem.QuickToggleShortcut -> "Quick Toggle · No Accessibility needed"
-                                    is ShortcutItem.SystemActionShortcut -> "System Action · Uses optional Accessibility"
-                                }
-                                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            IconButton(
-                                enabled = index > 0,
-                                onClick = {
-                                    val mutable = edge.items.toMutableList()
-                                    val removed = mutable.removeAt(index)
-                                    mutable.add(index - 1, removed)
-                                    onUpdateEdge(edge.copy(items = mutable))
-                                }
-                            ) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = "Move up")
-                            }
-                            IconButton(
-                                enabled = index < edge.items.lastIndex,
-                                onClick = {
-                                    val mutable = edge.items.toMutableList()
-                                    val removed = mutable.removeAt(index)
-                                    mutable.add(index + 1, removed)
-                                    onUpdateEdge(edge.copy(items = mutable))
-                                }
-                            ) {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = "Move down")
-                            }
-                            IconButton(
-                                onClick = {
-                                    onUpdateEdge(edge.copy(items = edge.items.filterNot { it.id == item.id }))
-                                }
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Remove")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Dialog: Add App
-    if (showAppPicker) {
-        AppPickerDialog(
-            apps = allApps,
-            onDismiss = { showAppPicker = false },
-            onSelect = { app ->
-                val newItem = ShortcutItem.AppShortcut(
-                    id = UUID.randomUUID().toString(),
-                    packageName = app.packageName,
-                    label = app.label
-                )
-                onUpdateEdge(edge.copy(items = edge.items + newItem))
-                showAppPicker = false
-            }
-        )
-    }
-
-    // Dialog: Create / Edit Folder
-    if (showFolderDialog) {
-        FolderEditorDialog(
-            existing = editingFolder,
-            apps = allApps,
-            onDismiss = {
-                showFolderDialog = false
-                editingFolder = null
-            },
-            onSave = { folder ->
-                val updatedItems = if (editingFolder != null) {
-                    edge.items.map { if (it.id == folder.id) folder else it }
-                } else {
-                    edge.items + folder
-                }
-                onUpdateEdge(edge.copy(items = updatedItems))
-                showFolderDialog = false
-                editingFolder = null
-            }
-        )
-    }
-
-    // Dialog: Quick Toggle
-    if (showToggleDialog) {
-        AlertDialog(
-            onDismissRequest = { showToggleDialog = false },
-            title = { Text("Add Quick Toggle") },
-            text = {
-                Column {
-                    QuickToggleType.entries.forEach { toggle ->
-                        TextButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                val item = ShortcutItem.QuickToggleShortcut(
-                                    id = UUID.randomUUID().toString(),
-                                    toggleType = toggle
-                                )
-                                onUpdateEdge(edge.copy(items = edge.items + item))
-                                showToggleDialog = false
-                            }
-                        ) {
-                            Text(toggle.displayName, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showToggleDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-
-    // Dialog: System Action (Opt-in Accessibility)
-    if (showSystemDialog) {
-        AlertDialog(
-            onDismissRequest = { showSystemDialog = false },
-            title = { Text("Add System Action") },
-            text = {
-                Column {
-                    Text(
-                        "Requires optional Accessibility Actions permission (screen reading is disabled).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SystemActionType.entries.forEach { action ->
-                        TextButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                val item = ShortcutItem.SystemActionShortcut(
-                                    id = UUID.randomUUID().toString(),
-                                    actionType = action
-                                )
-                                onUpdateEdge(edge.copy(items = edge.items + item))
-                                showSystemDialog = false
-                            }
-                        ) {
-                            Text(action.displayName, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSystemDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun StyleAndPrivacyTab(
-    settings: SidebarSettings,
-    onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
-) {
-    val swatches = listOf(
-        0xFF1C212E, 0xFF0F172A, 0xFF1E293B, 0xFF1A2E26,
-        0xFF2D1B2E, 0xFF312219, 0xFFF3F6FB, 0xFFFFFFFF
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Card(shape = RoundedCornerShape(18.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sidebar Visual Style", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-
-                VisualThemeMode.entries.forEach { mode ->
-                    val selected = settings.visualTheme == mode
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .clickable { onUpdateSettings { it.copy(visualTheme = mode) } }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(mode.displayName, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        if (selected) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
-
-                if (settings.visualTheme == VisualThemeMode.CUSTOM) {
-                    Text("Custom Background Color", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        swatches.forEach { hex ->
-                            val isChosen = settings.customBgColorArgb == hex
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(hex))
-                                    .border(
-                                        width = if (isChosen) 3.dp else 1.dp,
-                                        color = if (isChosen) MaterialTheme.colorScheme.primary else Color.Gray,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { onUpdateSettings { it.copy(customBgColorArgb = hex) } }
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider()
-
-                LabeledSlider(
-                    label = "Panel Opacity (${(settings.panelOpacity * 100).roundToInt()}%)",
-                    value = settings.panelOpacity,
-                    range = 0.45f..1.0f,
-                    onChange = { v -> onUpdateSettings { it.copy(panelOpacity = v) } }
-                )
-
-                LabeledSlider(
-                    label = "Shortcut Icon Size (${settings.iconSizeDp} dp)",
-                    value = settings.iconSizeDp.toFloat(),
-                    range = 36f..56f,
-                    onChange = { v -> onUpdateSettings { it.copy(iconSizeDp = v.roundToInt()) } }
-                )
-            }
-        }
-
-        // Privacy Guarantee Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Security, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Privacy & Safety Guarantee", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                Text("• On-demand network only: INTERNET is used exclusively when you tap Check/Download Update to contact api.github.com (with SHA-256 verification). Zero background requests.", style = MaterialTheme.typography.bodySmall)
-                Text("• Zero analytics, ads, trackers, or third-party SDKs.", style = MaterialTheme.typography.bodySmall)
-                Text("• All configuration is stored locally on-device with cloud auto-backup disabled.", style = MaterialTheme.typography.bodySmall)
-                Text("• Optional Accessibility service sets canRetrieveWindowContent=\"false\" so it can never inspect screen text or passwords.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppPickerDialog(
-    apps: List<InstalledAppInfo>,
-    onDismiss: () -> Unit,
-    onSelect: (InstalledAppInfo) -> Unit
-) {
-    var query by remember { mutableStateOf("") }
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter {
-            it.label.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Choose an App") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search apps...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(app) }
-                                .padding(vertical = 10.dp, horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(app.label, fontWeight = FontWeight.Medium)
-                                Text(
-                                    app.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        HorizontalDivider()
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}
-
-@Composable
-private fun FolderEditorDialog(
-    existing: ShortcutItem.FolderShortcut?,
-    apps: List<InstalledAppInfo>,
-    onDismiss: () -> Unit,
-    onSave: (ShortcutItem.FolderShortcut) -> Unit
-) {
-    var name by remember { mutableStateOf(existing?.label ?: "My Folder") }
-    var query by remember { mutableStateOf("") }
-    val selectedPackages = remember {
-        mutableStateListOf<String>().apply {
-            existing?.items?.filterIsInstance<ShortcutItem.AppShortcut>()?.forEach { add(it.packageName) }
-        }
-    }
-
-    val filtered = remember(apps, query) {
-        if (query.isBlank()) apps
-        else apps.filter { it.label.contains(query, ignoreCase = true) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New Folder" else "Edit Folder") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Folder Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Filter apps...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        val checked = selectedPackages.contains(app.packageName)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (checked) selectedPackages.remove(app.packageName)
-                                    else selectedPackages.add(app.packageName)
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { isChecked ->
-                                    if (isChecked) {
-                                        if (!selectedPackages.contains(app.packageName)) selectedPackages.add(app.packageName)
-                                    } else {
-                                        selectedPackages.remove(app.packageName)
-                                    }
-                                }
-                            )
-                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            FilledTonalButton(
-                onClick = {
-                    val chosen = selectedPackages.mapNotNull { pkg ->
-                        apps.find { it.packageName == pkg }?.let { app ->
-                            ShortcutItem.AppShortcut(
-                                id = UUID.randomUUID().toString(),
-                                packageName = app.packageName,
-                                label = app.label
-                            )
-                        }
-                    }
-                    onSave(
-                        ShortcutItem.FolderShortcut(
-                            id = existing?.id ?: UUID.randomUUID().toString(),
-                            label = name.trim().ifEmpty { "Folder" },
-                            items = chosen
-                        )
-                    )
-                }
-            ) {
-                Text("Save (${selectedPackages.size})")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
 }
 
 @Composable

@@ -60,23 +60,19 @@ object OverlayThemeResolver {
             VisualThemeMode.DARK_GLASS -> resolveDarkGlass(alpha)
             VisualThemeMode.CUSTOM -> {
                 val baseRgb = (settings.customBgColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
+                val cardRgb = (settings.customCardColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
+                val accentRgb = (settings.customAccentColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
                 val luminance = ColorUtils.calculateLuminance(baseRgb)
                 val isLightBg = luminance > 0.5
                 val text = if (isLightBg) Color.parseColor("#14171F") else Color.parseColor("#F5F7FA")
-                val cardBase = if (isLightBg) {
-                    ColorUtils.blendARGB(baseRgb, Color.BLACK, 0.08f)
-                } else {
-                    ColorUtils.blendARGB(baseRgb, Color.WHITE, 0.10f)
-                }
-                val accent = if (isLightBg) Color.parseColor("#1A73E8") else Color.parseColor("#8AB4F8")
                 OverlayPalette(
                     panelBackground = ColorUtils.setAlphaComponent(baseRgb, alpha),
-                    cardBackground = ColorUtils.setAlphaComponent(cardBase, (alpha * 0.92f).toInt().coerceIn(80, 255)),
-                    borderColor = ColorUtils.setAlphaComponent(text, 45),
+                    cardBackground = ColorUtils.setAlphaComponent(cardRgb, (alpha * 0.94f).toInt().coerceIn(85, 255)),
+                    borderColor = ColorUtils.setAlphaComponent(accentRgb, 95),
                     textColor = text,
-                    secondaryTextColor = ColorUtils.setAlphaComponent(text, 170),
-                    accentColor = accent,
-                    handleColor = accent
+                    secondaryTextColor = ColorUtils.setAlphaComponent(text, 175),
+                    accentColor = accentRgb,
+                    handleColor = accentRgb
                 )
             }
         }

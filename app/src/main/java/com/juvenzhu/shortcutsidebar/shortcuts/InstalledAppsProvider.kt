@@ -69,4 +69,40 @@ object InstalledAppsProvider {
             .take(limit)
             .toList()
     }
+
+    /**
+     * Detects the currently active foreground app package on-demand (zero background polling).
+     * Uses UsageStats events if Usage Access is granted, or falls back to opt-in Accessibility.
+     */
+    fun getForegroundAppPackage(context: Context): String? {
+        if (PermissionHelper.hasUsageStatsPermission(context)) {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            if (usm != null) {
+                val now = System.currentTimeMillis()
+                val events = runCatching { usm.queryEvents(now - 10L * 60L * 1000L, now) }.getOrNull()
+                if (events != null) {
+                    val event = android.app.usage.UsageEvents.Event()
+                    var latestPkg: String? = null
+                    var latestTime = 0L
+                    while (events.hasNextEvent()) {
+                        events.getNextEvent(event)
+                        @Suppress("DEPRECATION")
+                        val isForegroundEvent =
+                            event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED ||
+                                event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                        if (isForegroundEvent &&
+                            event.timeStamp >= latestTime &&
+                            event.packageName != context.packageName &&
+                            event.packageName != "com.android.systemui"
+                        ) {
+                            latestTime = event.timeStamp
+                            latestPkg = event.packageName
+                        }
+                    }
+                    if (!latestPkg.isNullOrBlank()) return latestPkg
+                }
+            }
+        }
+        return com.juvenzhu.shortcutsidebar.accessibility.SidebarAccessibilityService.lastForegroundPackage
+    }
 }

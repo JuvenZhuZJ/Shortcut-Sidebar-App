@@ -21,7 +21,14 @@ class SidebarAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Intentionally empty: we never read or process accessibility events.
+        // Screen content reading is disabled (canRetrieveWindowContent="false").
+        // Only record foreground app package name for optional per-app Shortcut Set scenario rules.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            if (!pkg.isNullOrBlank() && pkg != packageName && pkg != "com.android.systemui") {
+                lastForegroundPackage = pkg
+            }
+        }
     }
 
     override fun onInterrupt() {
@@ -31,6 +38,7 @@ class SidebarAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         instanceRef?.clear()
         instanceRef = null
+        lastForegroundPackage = null
         super.onDestroy()
     }
 
@@ -55,6 +63,10 @@ class SidebarAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         private var instanceRef: WeakReference<SidebarAccessibilityService>? = null
+
+        @Volatile
+        var lastForegroundPackage: String? = null
+            private set
 
         val isRunning: Boolean
             get() = instanceRef?.get() != null

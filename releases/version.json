@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "0.3.0-prototype",
+  "versionCode": 4,
+  "versionName": "0.4.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "f6edfc53c991706dd016865164371f344b4d89198017fe486cb6a2dfc0610910",
-  "releaseNotes": "Full 0-100% vertical position (top to bottom edge), 6dp to full-screen handle height, visually scaled touch width without shaking, and 0-100% handle visibility (0% = invisible)."
+  "sha256": "88ecf8854827b4244219dd0d236d8fd66e9715e86d66e2f01013630e38963f2f",
+  "releaseNotes": "Top-level Shortcut Sets with per-app auto-switch scenarios, Left & Right edge setting sync, real app/toggle/system icons (no package IDs), and full Grid + Radial color/shape customization with live preview."
 }

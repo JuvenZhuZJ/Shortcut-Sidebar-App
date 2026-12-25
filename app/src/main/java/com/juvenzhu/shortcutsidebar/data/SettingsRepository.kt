@@ -26,10 +26,10 @@ class SettingsRepository(private val context: Context) {
     val settingsFlow: Flow<SidebarSettings> = context.dataStore.data.map { prefs ->
         val raw = prefs[settingsKey]
         if (raw.isNullOrBlank()) {
-            SidebarSettings()
+            SidebarSettings().normalized()
         } else {
-            runCatching { json.decodeFromString<SidebarSettings>(raw) }
-                .getOrDefault(SidebarSettings())
+            runCatching { json.decodeFromString<SidebarSettings>(raw).normalized() }
+                .getOrDefault(SidebarSettings().normalized())
         }
     }
 
@@ -38,9 +38,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateSettings(transform: (SidebarSettings) -> SidebarSettings) {
         context.dataStore.edit { prefs ->
             val current = prefs[settingsKey]?.let { raw ->
-                runCatching { json.decodeFromString<SidebarSettings>(raw) }.getOrNull()
-            } ?: SidebarSettings()
-            val updated = transform(current)
+                runCatching { json.decodeFromString<SidebarSettings>(raw).normalized() }.getOrNull()
+            } ?: SidebarSettings().normalized()
+            val updated = transform(current).normalized()
             prefs[settingsKey] = json.encodeToString(updated)
         }
     }

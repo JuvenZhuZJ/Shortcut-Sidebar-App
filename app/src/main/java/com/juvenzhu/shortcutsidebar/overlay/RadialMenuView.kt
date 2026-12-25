@@ -33,6 +33,7 @@ class RadialMenuView(
     private val items: List<ShortcutItem>,
     private val palette: OverlayPalette,
     private val iconSizeDp: Int,
+    private val radialScale: Float = 1.0f,
     private val hapticEnabled: Boolean,
     private val onItemSelected: (ShortcutItem) -> Unit,
     private val onDismiss: () -> Unit
@@ -98,16 +99,17 @@ class RadialMenuView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        val scale = radialScale.coerceIn(0.80f, 1.25f)
         anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
-        val minY = 170f * density
-        val maxY = (h - 170f * density).coerceAtLeast(minY)
+        val minY = 170f * density * scale
+        val maxY = (h - 170f * density * scale).coerceAtLeast(minY)
         anchorY = anchorYRaw.coerceIn(minY, maxY)
 
         val innerCount = nodes.size.coerceAtMost(6)
         val outerCount = (nodes.size - innerCount).coerceAtLeast(0)
-        val innerRadius = 112f * density
-        val outerRadius = 186f * density
-        outerBgRadius = if (outerCount > 0) 226f * density else 154f * density
+        val innerRadius = 112f * density * scale
+        val outerRadius = 186f * density * scale
+        outerBgRadius = (if (outerCount > 0) 226f else 154f) * density * scale
         val nodeRadius = (iconPx * 0.62f).coerceAtLeast(26f * density)
 
         layoutArc(0, innerCount, innerRadius, nodeRadius)

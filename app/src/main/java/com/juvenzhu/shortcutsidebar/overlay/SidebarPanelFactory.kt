@@ -30,6 +30,9 @@ object SidebarPanelFactory {
     fun createPanelOverlay(
         context: Context,
         edge: EdgeConfig,
+        items: List<ShortcutItem>,
+        setName: String,
+        isAutoScenario: Boolean,
         settings: SidebarSettings,
         palette: OverlayPalette,
         recentApps: List<InstalledAppInfo>,
@@ -47,7 +50,7 @@ object SidebarPanelFactory {
         }
 
         val isSlim = edge.layoutStyle == SidebarLayoutStyle.SLIM_DOCK
-        val panelRadius = dp(24).toFloat()
+        val panelRadius = dp(settings.panelCornerRadiusDp.coerceIn(8, 32)).toFloat()
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -73,12 +76,12 @@ object SidebarPanelFactory {
         }
 
         fun renderItems(
-            items: List<ShortcutItem>,
+            displayItems: List<ShortcutItem>,
             folderTitle: String? = null
         ) {
             contentHolder.removeAllViews()
 
-            // Header row (Folder back button or slim settings button)
+            // Header row (Folder back button or active Shortcut Set title + settings button)
             if (folderTitle != null) {
                 val header = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -88,7 +91,7 @@ object SidebarPanelFactory {
                         if (settings.hapticFeedback) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
-                        renderItems(edge.items, null)
+                        renderItems(items, null)
                     }
                 }
                 header.addView(TextView(context).apply {
@@ -107,10 +110,12 @@ object SidebarPanelFactory {
                     setPadding(dp(4), 0, dp(4), dp(8))
                 }
                 header.addView(TextView(context).apply {
-                    text = if (edge.side == EdgeSide.RIGHT) "Right Sidebar" else "Left Sidebar"
-                    setTextColor(palette.secondaryTextColor)
+                    text = if (isAutoScenario) "$setName · Auto" else setName
+                    setTextColor(if (isAutoScenario) palette.accentColor else palette.secondaryTextColor)
                     textSize = 12f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 header.addView(TextView(context).apply {
@@ -193,7 +198,7 @@ object SidebarPanelFactory {
                 })
             }
 
-            if (items.isEmpty()) {
+            if (displayItems.isEmpty()) {
                 scrollInner.addView(TextView(context).apply {
                     text = if (folderTitle != null) "Empty folder" else "No shortcuts yet.\nTap ⚙ to add."
                     setTextColor(palette.secondaryTextColor)
@@ -206,7 +211,7 @@ object SidebarPanelFactory {
                 val grid = GridLayout(context).apply {
                     columnCount = cols
                 }
-                items.forEach { item ->
+                displayItems.forEach { item ->
                     grid.addView(
                         createShortcutCell(
                             context = context,
@@ -231,7 +236,7 @@ object SidebarPanelFactory {
             contentHolder.addView(scroll)
         }
 
-        renderItems(edge.items, null)
+        renderItems(items, null)
         card.addView(contentHolder)
 
         val maxPanelHeight = (context.resources.displayMetrics.heightPixels * 0.72f).toInt()
