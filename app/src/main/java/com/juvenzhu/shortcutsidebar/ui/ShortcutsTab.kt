@@ -47,6 +47,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -55,6 +56,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,7 +117,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ShortcutsTab(
     settings: SidebarSettings,
@@ -132,6 +136,7 @@ fun ShortcutsTab(
         )
     }
     val activeSet = sets.firstOrNull { it.id == selectedSetId } ?: sets.first()
+    var previewLayoutOverride by remember(activeSet.id) { mutableStateOf<SidebarLayoutStyle?>(null) }
 
     var allApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -435,19 +440,32 @@ fun ShortcutsTab(
                 settings.rightEdge.enabled -> settings.rightEdge
                 else -> settings.leftEdge
             }
-            val layoutHint = when (layoutEdge.layoutStyle) {
+            val effectivePreviewLayout = previewLayoutOverride ?: layoutEdge.layoutStyle
+            val layoutHint = when (effectivePreviewLayout) {
                 SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 4)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
                 SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
                 SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
             }
 
             item(key = "add_items_bar") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Items in \"${activeSet.name}\"",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modeLabels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
+                        SidebarLayoutStyle.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = effectivePreviewLayout == mode,
+                                onClick = { previewLayoutOverride = mode },
+                                shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
+                            ) {
+                                Text(modeLabels[idx], maxLines = 1)
+                            }
+                        }
+                    }
                     Text(
                         "$layoutHint · Long-press & drag any icon to reorder",
                         style = MaterialTheme.typography.bodySmall,
@@ -501,10 +519,10 @@ fun ShortcutsTab(
                     }
                 }
             } else {
-                item(key = "panel_layout_editor_${activeSet.id}_${layoutEdge.layoutStyle}") {
+                item(key = "panel_layout_editor_${activeSet.id}_$effectivePreviewLayout") {
                     PanelLayoutShortcutEditor(
                         items = activeSet.items,
-                        layoutStyle = layoutEdge.layoutStyle,
+                        layoutStyle = effectivePreviewLayout,
                         side = layoutEdge.side,
                         gridColumns = layoutEdge.gridColumns.coerceIn(2, 4),
                         onReorder = { from, to ->

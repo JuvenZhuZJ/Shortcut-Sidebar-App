@@ -61,14 +61,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.view.MotionEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.viewinterop.AndroidView
 import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
 import com.juvenzhu.shortcutsidebar.data.SavedTheme
+import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
 import com.juvenzhu.shortcutsidebar.data.SidebarSettings
 import com.juvenzhu.shortcutsidebar.data.VisualThemeMode
 import com.juvenzhu.shortcutsidebar.overlay.OverlayPalette
 import com.juvenzhu.shortcutsidebar.overlay.OverlayThemeResolver
-import com.juvenzhu.shortcutsidebar.overlay.SidebarOverlayService
+import com.juvenzhu.shortcutsidebar.overlay.RadialMenuView
+import com.juvenzhu.shortcutsidebar.overlay.SidebarPanelFactory
+import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppsProvider
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -80,6 +87,13 @@ private data class ThemePreset(
     val card: Long,
     val accent: Long,
     val opacity: Float = 0.90f
+)
+
+private data class LivePreviewState(
+    val layout: SidebarLayoutStyle,
+    val style: LayoutStyleConfig,
+    val dimScreen: Boolean,
+    val dimAmount: Float
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -99,12 +113,7 @@ fun StyleAndPrivacyTab(
         )
     }
     var showSaveThemeDialog by remember { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            SidebarOverlayService.hideStylePreview()
-        }
-    }
+    var livePreview by remember { mutableStateOf<LivePreviewState?>(null) }
 
     val layoutStyle = settings.styleFor(selectedLayout)
     val palette = remember(layoutStyle) {
@@ -144,6 +153,7 @@ fun StyleAndPrivacyTab(
         0xFFEA4335, 0xFFA855F7, 0xFFFB7185, 0xFF14B8A6, 0xFFFFFFFF
     )
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -383,14 +393,14 @@ fun StyleAndPrivacyTab(
                         val opacity = if (v < 0.01f) 0f else if (v > 0.99f) 1f else v
                         val nextStyle = layoutStyle.copy(panelOpacity = opacity)
                         updateStyle { it.copy(panelOpacity = opacity) }
-                        SidebarOverlayService.showOrUpdateStylePreview(
+                        livePreview = LivePreviewState(
                             layout = selectedLayout,
                             style = nextStyle,
                             dimScreen = false,
                             dimAmount = 0f
                         )
                     },
-                    onFinished = { SidebarOverlayService.hideStylePreview() }
+                    onFinished = { livePreview = null }
                 )
 
                 if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) {
@@ -401,14 +411,14 @@ fun StyleAndPrivacyTab(
                         onChange = { v ->
                             val nextStyle = layoutStyle.copy(radialScale = v)
                             updateStyle { it.copy(radialScale = v) }
-                            SidebarOverlayService.showOrUpdateStylePreview(
+                            livePreview = LivePreviewState(
                                 layout = selectedLayout,
                                 style = nextStyle,
                                 dimScreen = false,
                                 dimAmount = 0f
                             )
                         },
-                        onFinished = { SidebarOverlayService.hideStylePreview() }
+                        onFinished = { livePreview = null }
                     )
                 } else {
                     StyleSlider(
@@ -419,14 +429,14 @@ fun StyleAndPrivacyTab(
                             val radius = v.roundToInt()
                             val nextStyle = layoutStyle.copy(cornerRadiusDp = radius)
                             updateStyle { it.copy(cornerRadiusDp = radius) }
-                            SidebarOverlayService.showOrUpdateStylePreview(
+                            livePreview = LivePreviewState(
                                 layout = selectedLayout,
                                 style = nextStyle,
                                 dimScreen = false,
                                 dimAmount = 0f
                             )
                         },
-                        onFinished = { SidebarOverlayService.hideStylePreview() }
+                        onFinished = { livePreview = null }
                     )
                 }
 
@@ -438,14 +448,14 @@ fun StyleAndPrivacyTab(
                         val sizeDp = v.roundToInt()
                         val nextStyle = layoutStyle.copy(iconSizeDp = sizeDp)
                         updateStyle { it.copy(iconSizeDp = sizeDp) }
-                        SidebarOverlayService.showOrUpdateStylePreview(
+                        livePreview = LivePreviewState(
                             layout = selectedLayout,
                             style = nextStyle,
                             dimScreen = false,
                             dimAmount = 0f
                         )
                     },
-                    onFinished = { SidebarOverlayService.hideStylePreview() }
+                    onFinished = { livePreview = null }
                 )
 
                 HorizontalDivider()
@@ -478,18 +488,28 @@ fun StyleAndPrivacyTab(
                         onChange = { v ->
                             val dim = if (v < 0.01f) 0f else if (v > 0.99f) 1f else v
                             onUpdateSettings { it.copy(screenDimAmount = dim) }
-                            SidebarOverlayService.showOrUpdateStylePreview(
+                            livePreview = LivePreviewState(
                                 layout = selectedLayout,
                                 style = layoutStyle,
                                 dimScreen = true,
                                 dimAmount = dim
                             )
                         },
-                        onFinished = { SidebarOverlayService.hideStylePreview() }
+                        onFinished = { livePreview = null }
                     )
                 }
             }
         }
+    }
+
+    val activePreview = livePreview
+    if (activePreview != null) {
+        InAppSidebarLivePreview(
+            settings = settings,
+            preview = activePreview,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
     }
 
     if (showSaveThemeDialog) {
@@ -967,3 +987,111 @@ private fun StyleSlider(
         )
     }
 }
+
+@Composable
+private fun InAppSidebarLivePreview(
+    settings: SidebarSettings,
+    preview: LivePreviewState,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val baseEdge = if (settings.rightEdge.enabled) settings.rightEdge else settings.leftEdge
+    val previewEdge = baseEdge.copy(layoutStyle = preview.layout)
+    val resolvedSet = remember(settings, previewEdge.assignedSetId) {
+        settings.resolveShortcutSet(previewEdge, null).first
+    }
+    val resolvedItems = remember(resolvedSet) {
+        if (resolvedSet.isRecentAppsSet) {
+            InstalledAppsProvider.getRecentApps(context, resolvedSet.recentAppsCount).map { app ->
+                ShortcutItem.AppShortcut(
+                    id = "recent_${app.packageName}",
+                    packageName = app.packageName,
+                    label = app.label
+                )
+            }
+        } else {
+            resolvedSet.items
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            object : FrameLayout(ctx) {
+                override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
+            }.apply {
+                isClickable = false
+                isFocusable = false
+            }
+        },
+        update = { container ->
+            val palette = OverlayThemeResolver.resolve(container.context, preview.style)
+            val scrimAlpha = if (preview.dimScreen) {
+                (preview.dimAmount.coerceIn(0f, 1f) * 255f).toInt()
+            } else {
+                0
+            }
+            val anchorYRaw = container.resources.displayMetrics.heightPixels * 0.28f
+
+            val existingChild = if (container.childCount > 0) container.getChildAt(0) else null
+            if (preview.layout == SidebarLayoutStyle.RADIAL_PIE && existingChild is RadialMenuView) {
+                existingChild.updateLiveStyle(
+                    newPalette = palette,
+                    newScrimAlpha = scrimAlpha,
+                    newIconSizeDp = preview.style.iconSizeDp,
+                    newRadialScale = preview.style.radialScale
+                )
+                return@AndroidView
+            }
+
+            val childView = if (preview.layout == SidebarLayoutStyle.RADIAL_PIE) {
+                RadialMenuView(
+                    context = container.context,
+                    side = previewEdge.side,
+                    anchorYRaw = anchorYRaw,
+                    anchorToTouchPoint = true,
+                    primarySetName = resolvedSet.name,
+                    primaryItems = resolvedItems,
+                    recentItems = emptyList(),
+                    secondarySetName = null,
+                    secondaryItems = emptyList(),
+                    hoverSwitchDelayMs = previewEdge.radialHoverSwitchDelayMs,
+                    stayOpenOnRelease = true,
+                    palette = palette,
+                    scrimAlpha = scrimAlpha,
+                    iconSizeDp = preview.style.iconSizeDp,
+                    radialScale = preview.style.radialScale,
+                    hapticEnabled = false,
+                    onItemSelected = {},
+                    onDismiss = {}
+                )
+            } else {
+                SidebarPanelFactory.createPanelOverlay(
+                    context = container.context,
+                    edge = previewEdge,
+                    anchorYRaw = anchorYRaw,
+                    items = resolvedItems,
+                    setName = resolvedSet.name,
+                    isAutoScenario = false,
+                    style = preview.style,
+                    hapticFeedback = false,
+                    palette = palette,
+                    scrimAlpha = scrimAlpha,
+                    animateEntry = false,
+                    onItemClicked = {},
+                    onDismiss = {}
+                ).rootView
+            }
+
+            container.removeAllViews()
+            container.addView(
+                childView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+    )
+}
+

@@ -391,11 +391,15 @@ class SidebarOverlayService : Service() {
     }
 
     private fun attachOverlayView(view: View, initiallyNonTouchable: Boolean) {
+        // Never set FLAG_NOT_TOUCHABLE on TYPE_APPLICATION_OVERLAY: on Android 12+ AOSP clamps
+        // FLAG_NOT_TOUCHABLE overlays to 0.80 alpha regardless of requested opacity.
+        // Using FLAG_NOT_FOCUSABLE alone keeps EdgeHandleView's active drag stream uninterrupted
+        // while rendering the sidebar at true 100% solid opacity.
         val baseFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val flags = if (initiallyNonTouchable) {
-            baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         } else {
             baseFlags
         }
