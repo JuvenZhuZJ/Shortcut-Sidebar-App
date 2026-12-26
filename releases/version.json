@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "0.9.0-prototype",
+  "versionCode": 24,
+  "versionName": "0.9.1-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "17e312a0e5f27828651711f84b427210c986a343537ebc497872d6d20a916934",
-  "releaseNotes": "• Added Backup & Restore on the Home tab: export all your shortcut sets, folders, scenario rules, edge trigger zones, layout styles, custom themes, and preferences to a portable JSON file anywhere you choose (phone storage, Downloads, SD card, Google Drive, etc.) using Android's system file picker — zero extra permissions needed\n• Added one-tap Restore with a confirmation summary showing how many shortcut sets and custom themes are in the backup before applying\n• Privacy-safe by design: personal update tokens are automatically stripped on export, and restoring preserves your local running status and update token"
+  "sha256": "559af80a723830e912224fc6ed7a9f0ff9e47a124b18f734875186860a6b96a8",
+  "releaseNotes": "• Added a Transparent / No Color option (circle with red diagonal slash) to all three Style color settings: Background Color, Tile Surface / Icon Node Color, and Accent / Highlight / Handle Color\n• Selecting No Color on Background also removes the panel border and drop shadow cleanly, while keeping app icons 100% solid opaque"
 }

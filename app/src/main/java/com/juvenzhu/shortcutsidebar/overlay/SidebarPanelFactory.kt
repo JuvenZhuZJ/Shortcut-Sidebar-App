@@ -111,7 +111,7 @@ object SidebarPanelFactory {
                 setColor(palette.panelBackground)
                 setStroke(dp(1), palette.borderColor)
             }
-            elevation = dp(10).toFloat()
+            elevation = if (Color.alpha(palette.panelBackground) == 0) 0f else dp(10).toFloat()
             val padH = if (isSlim) dp(8) else dp(12)
             val padV = dp(12)
             setPadding(padH, padV, padH, padV)
@@ -143,7 +143,11 @@ object SidebarPanelFactory {
                 InteractiveCell(
                     view = cellView,
                     baseColor = palette.cardBackground,
-                    highlightColor = ColorUtils.setAlphaComponent(palette.accentColor, 95),
+                    highlightColor = if (palette.accentColor == Color.TRANSPARENT) {
+                        Color.TRANSPARENT
+                    } else {
+                        ColorUtils.setAlphaComponent(palette.accentColor, 95)
+                    },
                     cornerRadiusPx = dp(14).toFloat(),
                     onTrigger = onClick
                 )

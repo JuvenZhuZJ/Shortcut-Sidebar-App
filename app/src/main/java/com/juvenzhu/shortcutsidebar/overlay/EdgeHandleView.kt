@@ -3,6 +3,7 @@ package com.juvenzhu.shortcutsidebar.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
@@ -73,6 +74,10 @@ class EdgeHandleView(
     }
 
     private fun updateVisuals() {
+        if (handleColor == Color.TRANSPARENT) {
+            barPaint.color = Color.TRANSPARENT
+            return
+        }
         val alphaInt = (edgeConfig.handleAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
         barPaint.color = (handleColor and 0x00FFFFFF) or (alphaInt shl 24)
     }

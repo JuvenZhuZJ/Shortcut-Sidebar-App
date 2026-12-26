@@ -88,12 +88,12 @@ class RadialMenuView(
         style = Paint.Style.FILL
     }
     private val recentPetalBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ColorUtils.setAlphaComponent(palette.accentColor, 110)
+        color = if (palette.accentColor == Color.TRANSPARENT) Color.TRANSPARENT else ColorUtils.setAlphaComponent(palette.accentColor, 110)
         style = Paint.Style.STROKE
         strokeWidth = 1.25f * density
     }
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ColorUtils.setAlphaComponent(palette.accentColor, 95)
+        color = if (palette.accentColor == Color.TRANSPARENT) Color.TRANSPARENT else ColorUtils.setAlphaComponent(palette.accentColor, 95)
         style = Paint.Style.FILL
     }
     private val highlightStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -125,8 +125,16 @@ class RadialMenuView(
         arcBgPaint.color = palette.panelBackground
         arcBorderPaint.color = palette.borderColor
         nodeBgPaint.color = palette.cardBackground
-        recentPetalBorderPaint.color = ColorUtils.setAlphaComponent(palette.accentColor, 110)
-        highlightPaint.color = ColorUtils.setAlphaComponent(palette.accentColor, 95)
+        recentPetalBorderPaint.color = if (palette.accentColor == Color.TRANSPARENT) {
+            Color.TRANSPARENT
+        } else {
+            ColorUtils.setAlphaComponent(palette.accentColor, 110)
+        }
+        highlightPaint.color = if (palette.accentColor == Color.TRANSPARENT) {
+            Color.TRANSPARENT
+        } else {
+            ColorUtils.setAlphaComponent(palette.accentColor, 95)
+        }
         highlightStrokePaint.color = palette.accentColor
         holdProgressPaint.color = palette.accentColor
 

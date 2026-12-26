@@ -66,20 +66,33 @@ object OverlayThemeResolver {
             }
             VisualThemeMode.DARK_GLASS -> resolveDarkGlass(alpha, cardAlpha, borderAlphaScale)
             VisualThemeMode.CUSTOM -> {
+                val bgTransparent = (style.customBgColorArgb ushr 24) == 0L
+                val cardTransparent = (style.customCardColorArgb ushr 24) == 0L
+                val accentTransparent = (style.customAccentColorArgb ushr 24) == 0L
+
                 val baseRgb = (style.customBgColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
                 val cardRgb = (style.customCardColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
                 val accentRgb = (style.customAccentColorArgb and 0xFFFFFF).toInt() or (0xFF shl 24)
-                val luminance = ColorUtils.calculateLuminance(baseRgb)
-                val isLightBg = luminance > 0.5
-                val text = if (isLightBg) Color.parseColor("#14171F") else Color.parseColor("#F5F7FA")
+
+                val isLightSurface = when {
+                    !bgTransparent -> ColorUtils.calculateLuminance(baseRgb) > 0.5
+                    !cardTransparent -> ColorUtils.calculateLuminance(cardRgb) > 0.5
+                    else -> false
+                }
+                val text = if (isLightSurface) Color.parseColor("#14171F") else Color.parseColor("#F5F7FA")
+
                 OverlayPalette(
-                    panelBackground = ColorUtils.setAlphaComponent(baseRgb, alpha),
-                    cardBackground = ColorUtils.setAlphaComponent(cardRgb, cardAlpha),
-                    borderColor = ColorUtils.setAlphaComponent(accentRgb, (95 * borderAlphaScale).toInt()),
+                    panelBackground = if (bgTransparent) Color.TRANSPARENT else ColorUtils.setAlphaComponent(baseRgb, alpha),
+                    cardBackground = if (cardTransparent) Color.TRANSPARENT else ColorUtils.setAlphaComponent(cardRgb, cardAlpha),
+                    borderColor = if (accentTransparent || bgTransparent) {
+                        Color.TRANSPARENT
+                    } else {
+                        ColorUtils.setAlphaComponent(accentRgb, (95 * borderAlphaScale).toInt())
+                    },
                     textColor = text,
                     secondaryTextColor = ColorUtils.setAlphaComponent(text, 175),
-                    accentColor = accentRgb,
-                    handleColor = accentRgb
+                    accentColor = if (accentTransparent) Color.TRANSPARENT else accentRgb,
+                    handleColor = if (accentTransparent) Color.TRANSPARENT else accentRgb
                 )
             }
         }

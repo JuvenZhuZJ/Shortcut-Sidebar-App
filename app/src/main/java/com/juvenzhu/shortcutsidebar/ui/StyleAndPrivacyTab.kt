@@ -740,8 +740,10 @@ private fun ColorSwatchRow(
     onSelect: (Long) -> Unit
 ) {
     var showCustomPicker by remember { mutableStateOf(false) }
-    val normalizedSelected = (selectedHex and 0x00FFFFFFL) or 0xFF000000L
-    val isCustomActive = swatches.none { ((it and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected }
+    val isTransparentSelected = (selectedHex ushr 24) == 0L
+    val normalizedSelected = if (isTransparentSelected) 0x00000000L else ((selectedHex and 0x00FFFFFFL) or 0xFF000000L)
+    val isCustomActive = !isTransparentSelected &&
+        swatches.none { ((it and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -749,7 +751,19 @@ private fun ColorSwatchRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.labelLarge)
+                if (isTransparentSelected) {
+                    Text(
+                        "· None",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             TextButton(
                 onClick = { showCustomPicker = true },
                 modifier = Modifier.height(30.dp)
@@ -761,8 +775,33 @@ private fun ColorSwatchRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Transparent / No Color swatch (white circle with diagonal red slash)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF3F4F6))
+                    .border(
+                        width = if (isTransparentSelected) 3.dp else 1.dp,
+                        color = if (isTransparentSelected) MaterialTheme.colorScheme.primary else Color.Gray,
+                        shape = CircleShape
+                    )
+                    .clickable { onSelect(0x00000000L) }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val pad = 5.dp.toPx()
+                    drawLine(
+                        color = Color(0xFFEF4444),
+                        start = Offset(pad, size.height - pad),
+                        end = Offset(size.width - pad, pad),
+                        strokeWidth = 2.5.dp.toPx()
+                    )
+                }
+            }
+
             swatches.forEach { hex ->
-                val isChosen = ((hex and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected
+                val isChosen = !isTransparentSelected &&
+                    ((hex and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -819,7 +858,7 @@ private fun ColorSwatchRow(
     if (showCustomPicker) {
         CustomColorPickerDialog(
             title = "Customize $title",
-            initialColorArgb = normalizedSelected,
+            initialColorArgb = if (isTransparentSelected) 0xFF38BDF8L else normalizedSelected,
             onDismiss = { showCustomPicker = false },
             onConfirm = { pickedArgb ->
                 onSelect(pickedArgb)
