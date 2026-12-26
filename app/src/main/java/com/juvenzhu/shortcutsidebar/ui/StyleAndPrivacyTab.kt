@@ -368,14 +368,16 @@ fun StyleAndPrivacyTab(
                     }
                 )
 
-                ColorSwatchRow(
-                    title = if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) "Icon Node Color" else "Tile Surface Color",
-                    swatches = cardSwatches,
-                    selectedHex = layoutStyle.customCardColorArgb,
-                    onSelect = { hex ->
-                        updateStyleWithPreview { it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex) }
-                    }
-                )
+                if (selectedLayout != SidebarLayoutStyle.RADIAL_PIE) {
+                    ColorSwatchRow(
+                        title = "Tile Surface Color",
+                        swatches = cardSwatches,
+                        selectedHex = layoutStyle.customCardColorArgb,
+                        onSelect = { hex ->
+                            updateStyleWithPreview { it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex) }
+                        }
+                    )
+                }
 
                 ColorSwatchRow(
                     title = "Accent, Highlight & Handle Color",
@@ -731,12 +733,12 @@ private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) 
             val cx = anchorX + (nodeDist * cos(rad)).toFloat()
             val cy = anchorY + (nodeDist * sin(rad)).toFloat()
             val isHighlighted = idx == 1
-            drawCircle(
-                color = if (isHighlighted) Color(palette.accentColor).copy(alpha = 0.35f) else Color(palette.cardBackground),
-                radius = nodeR,
-                center = Offset(cx, cy)
-            )
             if (isHighlighted) {
+                drawCircle(
+                    color = Color(palette.accentColor).copy(alpha = 0.35f),
+                    radius = nodeR,
+                    center = Offset(cx, cy)
+                )
                 drawCircle(
                     color = Color(palette.accentColor),
                     radius = nodeR,
@@ -745,8 +747,8 @@ private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) 
                 )
             }
             drawCircle(
-                color = Color(palette.textColor).copy(alpha = 0.78f),
-                radius = nodeR * 0.36f,
+                color = Color(palette.textColor).copy(alpha = 0.85f),
+                radius = nodeR * 0.56f,
                 center = Offset(cx, cy)
             )
         }
@@ -771,26 +773,15 @@ private fun ColorSwatchRow(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(title, style = MaterialTheme.typography.labelLarge)
-                if (isTransparentSelected) {
-                    Text(
-                        "· None",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            TextButton(
-                onClick = { showCustomPicker = true },
-                modifier = Modifier.height(30.dp)
-            ) {
-                Text("Custom", style = MaterialTheme.typography.labelMedium)
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            if (isTransparentSelected) {
+                Text(
+                    "· None",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
         FlowRow(

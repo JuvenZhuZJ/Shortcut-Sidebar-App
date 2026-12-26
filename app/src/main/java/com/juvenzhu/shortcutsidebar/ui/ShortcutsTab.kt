@@ -1,5 +1,9 @@
 package com.juvenzhu.shortcutsidebar.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +33,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -71,6 +77,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -111,6 +118,7 @@ import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppInfo
 import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppsProvider
 import com.juvenzhu.shortcutsidebar.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.cos
@@ -138,6 +146,10 @@ fun ShortcutsTab(
     val activeSet = sets.firstOrNull { it.id == selectedSetId } ?: sets.first()
     var previewLayoutOverride by remember(activeSet.id) { mutableStateOf<SidebarLayoutStyle?>(null) }
 
+    // Undo / Redo history per active Shortcut Set (capped at 30 entries)
+    val undoStack = remember(activeSet.id) { mutableStateListOf<List<ShortcutItem>>() }
+    val redoStack = remember(activeSet.id) { mutableStateListOf<List<ShortcutItem>>() }
+
     var allApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
         allApps = withContext(Dispatchers.IO) {
@@ -154,12 +166,6 @@ fun ShortcutsTab(
     var showSystemDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<ShortcutItem.FolderShortcut?>(null) }
 
-    // Drag-and-drop state for Shortcut Set items
-    var draggingIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val itemHeightPx = with(density) { 68.dp.toPx() }
-    val latestItems by rememberUpdatedState(activeSet.items)
-
     fun updateActiveSet(transform: (ShortcutSet) -> ShortcutSet) {
         onUpdateSettings { current ->
             val updatedSets = current.normalized().shortcutSets.map { s ->
@@ -167,6 +173,36 @@ fun ShortcutsTab(
             }
             current.copy(shortcutSets = updatedSets)
         }
+    }
+
+    fun pushUndoSnapshot(snapshot: List<ShortcutItem>) {
+        if (undoStack.lastOrNull() == snapshot) return
+        undoStack.add(snapshot)
+        if (undoStack.size > 30) undoStack.removeAt(0)
+        redoStack.clear()
+    }
+
+    fun updateItemsWithHistory(transform: (List<ShortcutItem>) -> List<ShortcutItem>) {
+        val before = activeSet.items
+        val after = transform(before)
+        if (after != before) {
+            pushUndoSnapshot(before)
+            updateActiveSet { it.copy(items = after) }
+        }
+    }
+
+    fun performUndo() {
+        if (undoStack.isEmpty()) return
+        val previous = undoStack.removeAt(undoStack.lastIndex)
+        redoStack.add(activeSet.items)
+        updateActiveSet { it.copy(items = previous) }
+    }
+
+    fun performRedo() {
+        if (redoStack.isEmpty()) return
+        val next = redoStack.removeAt(redoStack.lastIndex)
+        undoStack.add(activeSet.items)
+        updateActiveSet { it.copy(items = next) }
     }
 
     LazyColumn(
@@ -449,11 +485,39 @@ fun ShortcutsTab(
 
             item(key = "add_items_bar") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Items in \"${activeSet.name}\"",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Items in \"${activeSet.name}\"",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { performUndo() },
+                            enabled = undoStack.isNotEmpty(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = "Undo",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { performRedo() },
+                            enabled = redoStack.isNotEmpty(),
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Redo,
+                                contentDescription = "Redo",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -525,6 +589,7 @@ fun ShortcutsTab(
                         layoutStyle = effectivePreviewLayout,
                         side = layoutEdge.side,
                         gridColumns = layoutEdge.gridColumns.coerceIn(2, 6),
+                        onDragStartSnapshot = { snapshot -> pushUndoSnapshot(snapshot) },
                         onReorder = { from, to ->
                             updateActiveSet { set ->
                                 if (from !in set.items.indices || to !in set.items.indices || from == to) {
@@ -538,7 +603,7 @@ fun ShortcutsTab(
                             }
                         },
                         onRemove = { item ->
-                            updateActiveSet { s -> s.copy(items = s.items.filterNot { it.id == item.id }) }
+                            updateItemsWithHistory { list -> list.filterNot { it.id == item.id } }
                         },
                         onEditFolder = { folder ->
                             editingFolder = folder
@@ -608,9 +673,8 @@ fun ShortcutsTab(
             onDismiss = { showAppPicker = false },
             onSave = { selectedPkgs ->
                 val selectedSet = selectedPkgs.toSet()
-                updateActiveSet { set ->
-                    // Keep all non-app items and still-selected apps in their existing order
-                    val kept = set.items.filter { item ->
+                updateItemsWithHistory { currentItems ->
+                    val kept = currentItems.filter { item ->
                         item !is ShortcutItem.AppShortcut || item.packageName in selectedSet
                     }
                     val alreadyPresent = kept
@@ -628,7 +692,7 @@ fun ShortcutsTab(
                                 )
                             }
                         }
-                    set.copy(items = kept + newlyAdded)
+                    kept + newlyAdded
                 }
                 showAppPicker = false
             }
@@ -645,13 +709,12 @@ fun ShortcutsTab(
                 editingFolder = null
             },
             onSave = { folder ->
-                updateActiveSet { s ->
-                    val updatedItems = if (editingFolder != null) {
-                        s.items.map { if (it.id == folder.id) folder else it }
+                updateItemsWithHistory { currentItems ->
+                    if (editingFolder != null) {
+                        currentItems.map { if (it.id == folder.id) folder else it }
                     } else {
-                        s.items + folder
+                        currentItems + folder
                     }
-                    s.copy(items = updatedItems)
                 }
                 showFolderDialog = false
                 editingFolder = null
@@ -659,36 +722,57 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add Quick Toggle (scrollable list with redesigned vector icons)
+    // Dialog: Add Quick Toggle (searchable with clear X button & redesigned vector icons)
     if (showToggleDialog) {
+        var toggleQuery by remember { mutableStateOf("") }
+        val filteredToggles = remember(toggleQuery) {
+            if (toggleQuery.isBlank()) QuickToggleType.entries
+            else QuickToggleType.entries.filter { it.displayName.contains(toggleQuery, ignoreCase = true) }
+        }
         AlertDialog(
             onDismissRequest = { showToggleDialog = false },
             title = { Text("Add Quick Toggle") },
             text = {
-                LazyColumn(
-                    modifier = Modifier.height(380.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(QuickToggleType.entries) { toggle ->
-                        val previewItem = ShortcutItem.QuickToggleShortcut(id = "prev_${toggle.name}", toggleType = toggle)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    val item = ShortcutItem.QuickToggleShortcut(
-                                        id = UUID.randomUUID().toString(),
-                                        toggleType = toggle
-                                    )
-                                    updateActiveSet { it.copy(items = it.items + item) }
-                                    showToggleDialog = false
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = toggleQuery,
+                        onValueChange = { toggleQuery = it },
+                        placeholder = { Text("Search quick toggles...") },
+                        singleLine = true,
+                        trailingIcon = if (toggleQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { toggleQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
                                 }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ShortcutItemIcon(item = previewItem, size = 36.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(toggle.displayName, fontWeight = FontWeight.Medium)
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(
+                        modifier = Modifier.height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filteredToggles) { toggle ->
+                            val previewItem = ShortcutItem.QuickToggleShortcut(id = "prev_${toggle.name}", toggleType = toggle)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val item = ShortcutItem.QuickToggleShortcut(
+                                            id = UUID.randomUUID().toString(),
+                                            toggleType = toggle
+                                        )
+                                        updateItemsWithHistory { it + item }
+                                        showToggleDialog = false
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ShortcutItemIcon(item = previewItem, size = 36.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(toggle.displayName, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -699,23 +783,42 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add System Action (scrollable list with redesigned vector icons)
+    // Dialog: Add System Action (searchable with clear X button & redesigned vector icons)
     if (showSystemDialog) {
+        var actionQuery by remember { mutableStateOf("") }
+        val filteredActions = remember(actionQuery) {
+            if (actionQuery.isBlank()) SystemActionType.entries
+            else SystemActionType.entries.filter { it.displayName.contains(actionQuery, ignoreCase = true) }
+        }
         AlertDialog(
             onDismissRequest = { showSystemDialog = false },
             title = { Text("Add System Action") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Uses optional Accessibility Actions (screen reading is disabled).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedTextField(
+                        value = actionQuery,
+                        onValueChange = { actionQuery = it },
+                        placeholder = { Text("Search system actions...") },
+                        singleLine = true,
+                        trailingIcon = if (actionQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { actionQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     LazyColumn(
-                        modifier = Modifier.height(340.dp),
+                        modifier = Modifier.height(300.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        items(SystemActionType.entries) { action ->
+                        items(filteredActions) { action ->
                             val previewItem = ShortcutItem.SystemActionShortcut(id = "prev_${action.name}", actionType = action)
                             Row(
                                 modifier = Modifier
@@ -726,7 +829,7 @@ fun ShortcutsTab(
                                             id = UUID.randomUUID().toString(),
                                             actionType = action
                                         )
-                                        updateActiveSet { it.copy(items = it.items + item) }
+                                        updateItemsWithHistory { it + item }
                                         showSystemDialog = false
                                     }
                                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -875,6 +978,13 @@ private fun AppPickerDialog(
                     onValueChange = { query = it },
                     placeholder = { Text("Search apps...") },
                     singleLine = true,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
@@ -949,6 +1059,13 @@ private fun MultiAppPickerDialog(
                     onValueChange = { query = it },
                     placeholder = { Text("Search apps...") },
                     singleLine = true,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
@@ -1161,6 +1278,13 @@ private fun FolderEditorDialog(
                         onValueChange = { query = it },
                         placeholder = { Text("Search apps...") },
                         singleLine = true,
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(6.dp))
@@ -1244,6 +1368,7 @@ private fun PanelLayoutShortcutEditor(
     layoutStyle: SidebarLayoutStyle,
     side: EdgeSide,
     gridColumns: Int,
+    onDragStartSnapshot: (List<ShortcutItem>) -> Unit = {},
     onReorder: (fromIndex: Int, toIndex: Int) -> Unit,
     onRemove: (ShortcutItem) -> Unit,
     onEditFolder: (ShortcutItem.FolderShortcut) -> Unit
@@ -1253,6 +1378,13 @@ private fun PanelLayoutShortcutEditor(
     val itemBounds = remember { mutableMapOf<String, Rect>() }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
+
+    fun beginDrag(itemId: String) {
+        onDragStartSnapshot(latestItems.toList())
+        draggingId = itemId
+        dragOffset = Offset.Zero
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
 
     // Clean up stale bounds whenever items change
     LaunchedEffect(items) {
@@ -1334,11 +1466,7 @@ private fun PanelLayoutShortcutEditor(
                                     circular = false,
                                     modifier = Modifier.weight(1f),
                                     onPositioned = { rect -> itemBounds[item.id] = rect },
-                                    onDragStart = {
-                                        draggingId = item.id
-                                        dragOffset = Offset.Zero
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
+                                    onDragStart = { beginDrag(item.id) },
                                     onDrag = { delta -> handleDragMove(item.id, delta) },
                                     onDragEnd = {
                                         draggingId = null
@@ -1389,11 +1517,7 @@ private fun PanelLayoutShortcutEditor(
                                 circular = false,
                                 modifier = Modifier.width(68.dp),
                                 onPositioned = { rect -> itemBounds[item.id] = rect },
-                                onDragStart = {
-                                    draggingId = item.id
-                                    dragOffset = Offset.Zero
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
+                                onDragStart = { beginDrag(item.id) },
                                 onDrag = { delta -> handleDragMove(item.id, delta) },
                                 onDragEnd = {
                                     draggingId = null
@@ -1427,11 +1551,11 @@ private fun PanelLayoutShortcutEditor(
                     ) {
                         val widthPx = with(density) { maxWidth.toPx() }
                         val heightPx = with(density) { maxHeight.toPx() }
-                        val nodeSizeDp = 62.dp
+                        val nodeSizeDp = 68.dp
                         val nodeSizePx = with(density) { nodeSizeDp.toPx() }
                         val anchorX = if (side == EdgeSide.RIGHT) widthPx else 0f
                         val anchorY = heightPx / 2f
-                        val radiusPx = (minOf(widthPx * 0.62f, heightPx * 0.44f)).coerceAtLeast(nodeSizePx * 1.4f)
+                        val radiusPx = (minOf(widthPx * 0.62f, heightPx * 0.43f)).coerceAtLeast(nodeSizePx * 1.35f)
                         val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
                         val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
 
@@ -1453,11 +1577,7 @@ private fun PanelLayoutShortcutEditor(
                                     .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
                                     .size(nodeSizeDp),
                                 onPositioned = { rect -> itemBounds[item.id] = rect },
-                                onDragStart = {
-                                    draggingId = item.id
-                                    dragOffset = Offset.Zero
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                },
+                                onDragStart = { beginDrag(item.id) },
                                 onDrag = { delta -> handleDragMove(item.id, delta) },
                                 onDragEnd = {
                                     draggingId = null
@@ -1489,13 +1609,9 @@ private fun PanelLayoutShortcutEditor(
                                     dragOffset = if (draggingId == item.id) dragOffset else Offset.Zero,
                                     showLabel = false,
                                     circular = true,
-                                    modifier = Modifier.size(58.dp),
+                                    modifier = Modifier.size(64.dp),
                                     onPositioned = { rect -> itemBounds[item.id] = rect },
-                                    onDragStart = {
-                                        draggingId = item.id
-                                        dragOffset = Offset.Zero
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
+                                    onDragStart = { beginDrag(item.id) },
                                     onDrag = { delta -> handleDragMove(item.id, delta) },
                                     onDragEnd = {
                                         draggingId = null
@@ -1531,83 +1647,113 @@ private fun ShortcutDraggableTile(
     onClick: () -> Unit
 ) {
     val shape = if (circular) CircleShape else RoundedCornerShape(14.dp)
+    val animScope = rememberCoroutineScope()
+    var lastLayoutCenter by remember(item.id) { mutableStateOf<Offset?>(null) }
+    val swapAnimOffset = remember(item.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
+
+    // Outer unclipped Box holds the tile surface (inset) + solid delete badge on the outer top-right rim
     Box(
         modifier = modifier
             .zIndex(if (isDragging) 10f else 0f)
             .onGloballyPositioned { coords ->
+                val bounds = coords.boundsInRoot()
                 if (!isDragging) {
-                    onPositioned(coords.boundsInRoot())
+                    onPositioned(bounds)
+                    val prev = lastLayoutCenter
+                    val curr = bounds.center
+                    if (prev != null && (prev - curr).getDistance() > 2f) {
+                        val delta = prev - curr
+                        animScope.launch {
+                            swapAnimOffset.snapTo(swapAnimOffset.value + delta)
+                            swapAnimOffset.animateTo(
+                                targetValue = Offset.Zero,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    }
+                    lastLayoutCenter = curr
+                } else {
+                    lastLayoutCenter = bounds.center
                 }
             }
             .graphicsLayer {
-                translationX = if (isDragging) dragOffset.x else 0f
-                translationY = if (isDragging) dragOffset.y else 0f
+                translationX = if (isDragging) dragOffset.x else swapAnimOffset.value.x
+                translationY = if (isDragging) dragOffset.y else swapAnimOffset.value.y
                 scaleX = if (isDragging) 1.08f else 1f
                 scaleY = if (isDragging) 1.08f else 1f
-                shadowElevation = if (isDragging) 12f else 0f
             }
-            .clip(shape)
-            .background(
-                if (isDragging) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surface
-            )
-            .border(
-                width = if (isDragging) 2.dp else 1.dp,
-                color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = shape
-            )
-            .pointerInput(item.id) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { onDragStart() },
-                    onDragEnd = { onDragEnd() },
-                    onDragCancel = { onDragEnd() },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        onDrag(amount)
-                    }
-                )
-            }
-            .clickable(enabled = item is ShortcutItem.FolderShortcut) { onClick() }
     ) {
-        Column(
-            modifier = if (circular) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = if (showLabel) 10.dp else 8.dp)
-            },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            ShortcutItemIcon(item = item, size = if (circular) 38.dp else 40.dp)
-            if (showLabel) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = item.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+        // Inner clipped tile surface (inset by 4dp so the outer delete badge is never clipped or crowded on the icon)
+        Box(
+            modifier = (if (circular) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .padding(4.dp)
+                .clip(shape)
+                .background(
+                    if (isDragging) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface
                 )
+                .border(
+                    width = if (isDragging) 2.dp else 1.dp,
+                    color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    shape = shape
+                )
+                .pointerInput(item.id) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { onDragStart() },
+                        onDragEnd = { onDragEnd() },
+                        onDragCancel = { onDragEnd() },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            onDrag(amount)
+                        }
+                    )
+                }
+                .clickable(enabled = item is ShortcutItem.FolderShortcut) { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = if (circular) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = if (showLabel) 10.dp else 8.dp)
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ShortcutItemIcon(item = item, size = if (circular) 38.dp else 40.dp)
+                if (showLabel) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
-        // Compact remove badge
+        // Solid, unclipped delete X badge sitting cleanly on the outer top-right rim
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(3.dp)
-                .size(18.dp)
+                .size(20.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                .background(MaterialTheme.colorScheme.error)
+                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
                 .clickable { onRemove() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Remove ${item.label}",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onError,
                 modifier = Modifier.size(12.dp)
             )
         }

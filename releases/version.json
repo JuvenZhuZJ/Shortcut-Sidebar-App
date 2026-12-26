@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "0.9.2-prototype",
+  "versionCode": 26,
+  "versionName": "0.9.3-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "4fe2faf10dbf505ce2020e97201998d7e86e5158f195ceeec112f35e3b148209",
-  "releaseNotes": "• Removed the redundant overlapping circular halos behind icons in the Radial Pie Menu so app icons float cleanly\n• Fixed the vertical edge seam and incomplete arc border in the Radial Pie Menu by drawing a single unified Path all the way to the screen edge\n• Added instant live on-screen sidebar preview whenever you change Theme, Presets, Saved Themes, or any Color setting in Style\n• Made Material You visibly wallpaper-tinted so it is clearly distinct from Dark Translucent Glass\n• Fixed Shortcuts tab Radial Pie preview: removed the 'Edge' label, dead-centered icons inside their circles, and moved the 3-way layout switcher directly on top of the preview window\n• Upgraded 'Add Apps' to multi-select so you can check or uncheck multiple apps at once\n• Added 9 new modern Android Quick Toggles (Do Not Disturb, Auto-Rotate, Airplane Mode, Location, NFC, Hotspot, Display & Brightness, Battery Saver, Camera) and 2 new System Actions (Quick Settings, Power Menu) with redesigned Material vector icons\n• Moved Grid Side Panel 34dp inward away from your triggering finger and increased max Grid Columns from 4 to 6"
+  "sha256": "f683058527b3609af4b19bd8723d180a3da44cfcdff906099506e2374c59e8c2",
+  "releaseNotes": "• Added Undo and Redo buttons to the Shortcuts tab (tracks app additions, removals, folders, toggles, system actions, and drag-and-drop reorders)\n• Added a one-tap clear (X) button inside every search bar (Add Apps, Auto-Switch Scenario Apps, Folder Editor, Quick Toggle, and System Action dialogs)\n• Repositioned the delete (X) badges on shortcut tiles to a solid, unclipped circular badge on the outer top-right rim so they never get cropped or crowd the app icons\n• Added smooth spring glide animations when dragging and swapping icons so neighboring tiles smoothly transition into their new positions\n• Updated the Style tab's top Radial Pie preview card to remove the old circular icon halos\n• Hid the unused 'Icon Node Color' control when editing Radial Pie and removed the redundant 'Custom' text buttons next to color rows"
 }
