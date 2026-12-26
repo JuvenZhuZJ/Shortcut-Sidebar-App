@@ -404,13 +404,15 @@ fun StyleAndPrivacyTab(
                 )
 
                 if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) {
+                    val arcRatio = layoutStyle.radialScale.coerceIn(0f, 1f)
                     StyleSlider(
-                        label = "Radial Arc Size (${(layoutStyle.radialScale * 100).roundToInt()}%)",
-                        value = layoutStyle.radialScale,
-                        range = 0.40f..1.40f,
+                        label = "Radial Arc Size (${(arcRatio * 100).roundToInt()}%)",
+                        value = arcRatio,
+                        range = 0f..1f,
                         onChange = { v ->
-                            val nextStyle = layoutStyle.copy(radialScale = v)
-                            updateStyle { it.copy(radialScale = v) }
+                            val snapped = if (v < 0.01f) 0f else if (v > 0.99f) 1f else v
+                            val nextStyle = layoutStyle.copy(radialScale = snapped)
+                            updateStyle { it.copy(radialScale = snapped) }
                             livePreview = LivePreviewState(
                                 layout = selectedLayout,
                                 style = nextStyle,
@@ -680,7 +682,8 @@ private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val anchorX = size.width
         val anchorY = size.height / 2f
-        val baseR = (size.height * 0.40f) * style.radialScale.coerceIn(0.40f, 1.40f)
+        val ratio = style.radialScale.coerceIn(0f, 1f)
+        val baseR = size.height * (0.30f + 0.18f * ratio)
         drawArc(
             color = Color(palette.panelBackground),
             startAngle = 90f,

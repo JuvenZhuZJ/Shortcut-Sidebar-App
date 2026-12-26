@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "0.8.7-prototype",
+  "versionCode": 21,
+  "versionName": "0.8.8-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "bbbd1a5729103bd50a6276477aa6a116a5679fe2fbfe18908ccf0dd5b0f71ae6",
-  "releaseNotes": "• Made the Radial Pie arc significantly tighter and more compact: lowered minimum Radial Arc Size to 40% (40%–140%), widened arc span to 156°, and tightened the non-overlapping chord spacing (2.24x → 1.62x) so icons sit right beside your thumb without wasted gap or overlap"
+  "sha256": "c2facab434e27d1f7d7c5ec9b535b89a38a5f14b5d9d943e64f5b92c896d4c10",
+  "releaseNotes": "• Fixed top and bottom Radial Pie icons getting cropped off the screen edge by dynamically shifting the arc anchor inward relative to icon size and arc radius (with seamless background edge extension when opacity > 0%)\n• Converted Radial Arc Size to a true 0%–100% relative ratio: 0% is always the tightest non-overlapping fit for your current icon size & shortcut count, and 100% is the widest screen-safe arc with smooth scaling across the entire slider"
 }

@@ -244,32 +244,42 @@ class RadialMenuView(
     }
 
     private fun layoutCurrentNodes(w: Int, h: Int) {
-        val scale = radialScale.coerceIn(0.40f, 1.40f)
+        // radialScale is a true 0.0f..1.0f relative ratio:
+        // 0% = tightest non-overlapping arc for current icon size & count, 100% = widest screen-safe arc
+        val ratio = radialScale.coerceIn(0f, 1f)
         val hasOuter = outerPetalNodes.isNotEmpty()
 
-        // Max allowable total radius so the menu never clips off screen horizontally or vertically
         val safeTop = 64f * density
         val safeBottom = 56f * density
-        val maxTotalRadius = min(w * 0.86f, ((h - safeTop - safeBottom) / 2f).coerceAtLeast(110f * density))
+        val edgePad = 8f * density
         var nodeR = (baseIconPx * 0.56f).coerceAtLeast(15f * density)
         var outerNodeR = nodeR * 0.86f
 
         val spanDeg = 156.0
         val startDeg = if (side == EdgeSide.RIGHT) 258.0 else -78.0
         val endDeg = if (side == EdgeSide.RIGHT) 102.0 else 78.0
+        val endCosAbs = kotlin.math.abs(cos(Math.toRadians(startDeg))).toFloat()
 
-        // 1. Compute dynamic inner radius: allow compact packing down to tight non-overlapping icon spacing
         val innerCount = innerNodes.size
-        // Visible icon diameter is 2 * (nodeR * 0.72) = 1.44 * nodeR; 1.62 * nodeR gives tight, crisp non-overlapping spacing
+        // 1. Tightest non-overlapping inner radius (0% on slider) based on icon size & count
         val minChordGap = nodeR * 1.62f
-        var innerRadius = 92f * density * scale
-        if (innerCount > 1) {
+        val minInnerRadius = if (innerCount > 1) {
             val stepRad = Math.toRadians(spanDeg) / (innerCount - 1)
-            val requiredR = minChordGap / (2f * sin(stepRad / 2.0).toFloat().coerceAtLeast(0.08f))
-            innerRadius = max(innerRadius, requiredR)
+            (minChordGap / (2f * sin(stepRad / 2.0).toFloat().coerceAtLeast(0.08f)))
+                .coerceAtLeast(nodeR * 1.45f)
+        } else {
+            nodeR * 1.8f
         }
 
-        // 2. Compute compact "flower petal" outer radius nestled in the gaps between inner icons
+        // 2. Maximum comfortable screen-safe inner radius (100% on slider)
+        val extraOuterReach = if (hasOuter) (nodeR + outerNodeR) * 0.72f + outerNodeR else nodeR
+        val maxTotalRadius = min(w * 0.86f, ((h - safeTop - safeBottom) / 2f).coerceAtLeast(110f * density))
+        val screenMaxInner = (maxTotalRadius - extraOuterReach - 12f * density).coerceAtLeast(minInnerRadius)
+        val maxInnerRadius = min(screenMaxInner, minInnerRadius + 135f * density).coerceAtLeast(minInnerRadius)
+
+        var innerRadius = minInnerRadius + (maxInnerRadius - minInnerRadius) * ratio
+
+        // 3. Compute compact "flower petal" outer radius nestled in the gaps between inner icons
         var outerRadius = if (hasOuter) {
             val flowerStep = (nodeR + outerNodeR) * 0.72f
             var r = innerRadius + flowerStep
@@ -284,15 +294,22 @@ class RadialMenuView(
             innerRadius
         }
 
-        val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 12f * density
+        // 4. Relative horizontal anchor inset so top/bottom arc icons are NEVER cropped by the screen edge
+        val iconVisualRadius = nodeR * 0.78f + edgePad
+        var inwardShift = (iconVisualRadius - innerRadius * endCosAbs).coerceAtLeast(0f)
+        val availWidthRadius = (w - inwardShift - edgePad).coerceAtLeast(100f * density)
+        val effectiveMaxTotal = min(maxTotalRadius, availWidthRadius)
 
-        if (desiredOuterBg > maxTotalRadius && desiredOuterBg > 0f) {
-            val shrink = maxTotalRadius / desiredOuterBg
+        val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 12f * density
+        if (desiredOuterBg > effectiveMaxTotal && desiredOuterBg > 0f) {
+            val shrink = effectiveMaxTotal / desiredOuterBg
             innerRadius *= shrink
             outerRadius *= shrink
             nodeR *= shrink
             outerNodeR *= shrink
-            outerBgRadius = maxTotalRadius
+            outerBgRadius = effectiveMaxTotal
+            val shrunkVisualR = nodeR * 0.78f + edgePad
+            inwardShift = (shrunkVisualR - innerRadius * endCosAbs).coerceAtLeast(0f)
         } else {
             outerBgRadius = desiredOuterBg
         }
@@ -301,7 +318,7 @@ class RadialMenuView(
         getLocationOnScreen(winLoc)
         val localAnchorY = anchorYRaw - winLoc[1].toFloat()
 
-        anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
+        anchorX = if (side == EdgeSide.RIGHT) w.toFloat() - inwardShift else inwardShift
         val minY = (safeTop + outerBgRadius).coerceAtMost(h / 2f)
         val maxY = (h - safeBottom - outerBgRadius).coerceAtLeast(minY)
         anchorY = if (anchorToTouchPoint) {
@@ -380,6 +397,11 @@ class RadialMenuView(
             anchorX + outerBgRadius,
             anchorY + outerBgRadius
         )
+        if (side == EdgeSide.RIGHT && anchorX < width.toFloat()) {
+            canvas.drawRect(anchorX, anchorY - outerBgRadius, width.toFloat(), anchorY + outerBgRadius, arcBgPaint)
+        } else if (side == EdgeSide.LEFT && anchorX > 0f) {
+            canvas.drawRect(0f, anchorY - outerBgRadius, anchorX, anchorY + outerBgRadius, arcBgPaint)
+        }
         val sweepStart = if (side == EdgeSide.RIGHT) 90f else -90f
         canvas.drawArc(arcRect, sweepStart, 180f, true, arcBgPaint)
         canvas.drawArc(arcRect, sweepStart, 180f, false, arcBorderPaint)

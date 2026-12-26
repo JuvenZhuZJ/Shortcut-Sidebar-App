@@ -116,7 +116,7 @@ data class LayoutStyleConfig(
     val customAccentColorArgb: Long = 0xFF8AB4F8,
     val panelOpacity: Float = 0.90f,
     val cornerRadiusDp: Int = 24,
-    val radialScale: Float = 1.0f,
+    val radialScale: Float = 0.35f,
     val iconSizeDp: Int = 46
 )
 
