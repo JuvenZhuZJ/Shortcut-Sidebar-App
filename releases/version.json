@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "0.7.1-prototype",
+  "versionCode": 10,
+  "versionName": "0.7.2-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "7a5f771370b7d6ec498bac5778f80e4b86f3da75de42c63192276045cb2ebe55",
-  "releaseNotes": "• Restored original sidebar app icon design, scaled & centered cleanly inside Android's 66dp circular adaptive safe zone so it fits Circle, Squircle, Teardrop, and all icon shapes\n• Fixed edge handle tap responsiveness when Keep Open After Lifting Finger is OFF (tap now always opens reliably while swipe still honors auto-fold)"
+  "sha256": "58526ac8bb02fd67f063c8f3a70d6f8aa1832389b35c98e52f495ba752ce3cb3",
+  "releaseNotes": "• Replaced Tap handle with Long hold handle (240 ms) that lets you slide onto an icon and automatically folds back when you lift your finger\n• Single clean edge bar whose visual width equals the exact touch width (4–36 dp) with no double-layer lighter area\n• Fixed Grid Panel, Slim Dock, and Pie Menu top/bottom cropping using translationY and safe screen insets"
 }

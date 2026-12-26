@@ -14,8 +14,8 @@ enum class SidebarLayoutStyle(val displayName: String, val description: String) 
 @Serializable
 enum class TriggerMode(val displayName: String) {
     SWIPE_IN("Swipe inward"),
-    TAP("Tap handle"),
-    BOTH("Swipe or Tap")
+    TAP("Long hold handle"),
+    BOTH("Swipe or Long hold")
 }
 
 @Serializable

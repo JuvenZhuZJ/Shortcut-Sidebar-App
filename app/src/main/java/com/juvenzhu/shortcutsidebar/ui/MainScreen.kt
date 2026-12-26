@@ -893,9 +893,9 @@ private fun EdgesTab(
                 HorizontalDivider()
 
                 LabeledSlider(
-                    label = "Touch Width (${edge.handleWidthDp} dp)",
+                    label = "Bar Width (${edge.handleWidthDp} dp)",
                     value = edge.handleWidthDp.toFloat(),
-                    range = 8f..48f,
+                    range = 4f..36f,
                     onChange = { onUpdateEdge(edge.copy(handleWidthDp = it.roundToInt())) }
                 )
                 LabeledSlider(

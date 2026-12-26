@@ -40,11 +40,11 @@ class PanelOverlayController(
         onDragMoveAction(rawX, rawY)
     }
 
-    /** Returns true if the overlay should remain open (stayOpenOnRelease == true and no item launched). */
-    fun handleExternalDragUp(rawX: Float, rawY: Float): Boolean {
+    /** Returns true if the overlay should remain open (not auto-folding and no item launched). */
+    fun handleExternalDragUp(rawX: Float, rawY: Float, forceAutoFold: Boolean = false): Boolean {
         val launched = onDragUpAction(rawX, rawY)
         if (launched) return false
-        if (!stayOpenOnRelease) {
+        if (forceAutoFold || !stayOpenOnRelease) {
             onDismiss()
             return false
         }
@@ -412,45 +412,43 @@ object SidebarPanelFactory {
 
         val horizontalGravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
         val edgeMargin = dp(4)
-        val safeTop = dp(52)
+        val safeTop = dp(56)
         val safeBottom = dp(56)
 
         val cardLp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            if (edge.anchorToTouchPoint) {
-                gravity = horizontalGravity or Gravity.TOP
-                setMargins(edgeMargin, safeTop, edgeMargin, safeBottom)
+            // Keep topMargin = 0 & bottomMargin = 0 so FrameLayout NEVER squashes/crops card height;
+            // we position vertically with translationY instead!
+            gravity = if (edge.anchorToTouchPoint) {
+                horizontalGravity or Gravity.TOP
             } else {
-                gravity = horizontalGravity or Gravity.CENTER_VERTICAL
-                setMargins(edgeMargin, safeTop, edgeMargin, safeBottom)
+                horizontalGravity or Gravity.CENTER_VERTICAL
             }
+            setMargins(edgeMargin, 0, edgeMargin, 0)
         }
 
         root.addView(card, cardLp)
 
-        // Position vertically at finger touch point, strictly clamped so top & bottom NEVER get cropped
+        // Position vertically at finger touch point via translationY, strictly clamped inside safe top/bottom bounds
         if (edge.anchorToTouchPoint) {
             fun clampCardVertically(containerH: Int, cardH: Int) {
                 if (containerH <= 0 || cardH <= 0) return
-                val maxTop = (containerH - cardH - safeBottom).coerceAtLeast(safeTop)
-                val desiredTop = (anchorYRaw - cardH / 2f).toInt().coerceIn(safeTop, maxTop)
-                val lp = card.layoutParams as? FrameLayout.LayoutParams ?: return
-                if (lp.topMargin != desiredTop) {
-                    lp.topMargin = desiredTop
-                    card.layoutParams = lp
-                }
+                val minY = safeTop.toFloat()
+                val maxY = (containerH - cardH - safeBottom).toFloat().coerceAtLeast(minY)
+                val targetY = (anchorYRaw - cardH / 2f).coerceIn(minY, maxY)
+                card.translationY = targetY
             }
 
-            // Initial pre-measure pass so first frame is already positioned accurately
+            // Pre-measure for immediate first-frame accuracy
             card.measure(
                 View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec((screenHeight - safeTop - safeBottom).coerceAtLeast(dp(120)), View.MeasureSpec.AT_MOST)
             )
             clampCardVertically(screenHeight, card.measuredHeight)
 
-            // Exact post-layout pass using real window & card height so nothing can ever clip
+            // Exact post-layout pass using real root & card height
             card.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
                 val actualCardH = bottom - top
                 val actualRootH = if (root.height > 0) root.height else screenHeight

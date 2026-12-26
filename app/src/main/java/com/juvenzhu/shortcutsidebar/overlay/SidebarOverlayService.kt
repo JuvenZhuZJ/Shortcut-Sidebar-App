@@ -183,23 +183,21 @@ class SidebarOverlayService : Service() {
                 edgeConfig = edge,
                 handleColor = palette.handleColor,
                 hapticEnabled = currentSettings.hapticFeedback,
-                onOpenTapped = { cfg, rawY -> openSidebar(cfg, rawY, openedBySwipe = false) },
-                onOpenSwiped = { cfg, rawY -> openSidebar(cfg, rawY, openedBySwipe = true) },
-                onRadialDragMove = { rx, ry ->
+                onOpenSwiped = { cfg, rawY, isLongHold -> openSidebar(cfg, rawY, openedByLongHold = isLongHold) },
+                onDragMove = { rx, ry ->
                     activeRadialView?.handleExternalDragMove(rx, ry)
                     activePanelController?.handleExternalDragMove(rx, ry)
                 },
-                onRadialDragUp = { rx, ry ->
+                onDragUp = { rx, ry, forceAutoFold ->
                     val radial = activeRadialView
                     val panel = activePanelController
                     if (radial != null) {
-                        radial.handleExternalDragUp(rx, ry)
-                        // If radial stayed open, make overlay window touchable for subsequent taps
+                        radial.handleExternalDragUp(rx, ry, forceAutoFold)
                         if (activeOverlayView != null) {
                             makeActiveOverlayTouchable()
                         }
                     } else if (panel != null) {
-                        val shouldStayOpen = panel.handleExternalDragUp(rx, ry)
+                        val shouldStayOpen = panel.handleExternalDragUp(rx, ry, forceAutoFold)
                         if (shouldStayOpen) {
                             makeActiveOverlayTouchable()
                         }
@@ -232,7 +230,7 @@ class SidebarOverlayService : Service() {
         } else {
             dm.heightPixels
         }
-        val widthPx = (edge.handleWidthDp.coerceIn(8, 48) * density).toInt()
+        val widthPx = (edge.handleWidthDp.coerceIn(4, 36) * density).toInt()
         val topFrac = rawTopFrac.coerceIn(0f, 0.99f)
         val bottomFrac = rawBottomFrac.coerceIn(topFrac + 0.01f, 1f)
         val topY = (screenHeightPx * topFrac).toInt().coerceIn(0, screenHeightPx)
@@ -263,7 +261,7 @@ class SidebarOverlayService : Service() {
             0
         }
 
-    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float, openedBySwipe: Boolean) {
+    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float, openedByLongHold: Boolean) {
         dismissActiveOverlay()
         val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
         val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
@@ -280,7 +278,7 @@ class SidebarOverlayService : Service() {
             emptyList()
         }
 
-        val handleForwardsDrag = openedBySwipe && (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edge.stayOpenOnRelease)
+        val handleForwardsDrag = openedByLongHold || edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edge.stayOpenOnRelease
 
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
             val recentShortcuts = recentApps.map { app ->

@@ -231,7 +231,9 @@ class RadialMenuView(
         val hasOuter = outerPetalNodes.isNotEmpty()
 
         // Max allowable total radius so the menu never clips off screen horizontally or vertically
-        val maxTotalRadius = min(w * 0.86f, h * 0.44f)
+        val safeTop = 64f * density
+        val safeBottom = 56f * density
+        val maxTotalRadius = min(w * 0.86f, ((h - safeTop - safeBottom) / 2f).coerceAtLeast(110f * density))
         var nodeR = (baseIconPx * 0.58f).coerceAtLeast(22f * density)
         var outerNodeR = nodeR * 0.88f
 
@@ -251,7 +253,6 @@ class RadialMenuView(
 
         // 2. Compute compact "flower petal" outer radius nestled in the gaps between inner icons
         var outerRadius = if (hasOuter) {
-            // Since petals sit at midpoint angles between inner icons, radial offset only needs ~1.48x nodeR
             val flowerStep = (nodeR + outerNodeR) * 0.86f
             var r = innerRadius + flowerStep
             if (outerPetalNodes.size > 1) {
@@ -267,8 +268,6 @@ class RadialMenuView(
 
         val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 14f * density
 
-        // 3. If user has many large icons and desiredOuterBg exceeds screen space, shrink proportionally
-        //    so icons STILL never overlap and stay comfortably inside the screen!
         if (desiredOuterBg > maxTotalRadius && desiredOuterBg > 0f) {
             val shrink = maxTotalRadius / desiredOuterBg
             innerRadius *= shrink
@@ -281,9 +280,8 @@ class RadialMenuView(
         }
 
         anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
-        val safeMargin = outerBgRadius + 24f * density
-        val minY = safeMargin.coerceAtMost(h * 0.45f)
-        val maxY = (h - safeMargin).coerceAtLeast(minY)
+        val minY = (safeTop + outerBgRadius).coerceAtMost(h / 2f)
+        val maxY = (h - safeBottom - outerBgRadius).coerceAtLeast(minY)
         anchorY = if (anchorToTouchPoint) {
             anchorYRaw.coerceIn(minY, maxY)
         } else {
@@ -424,7 +422,7 @@ class RadialMenuView(
         updateHover(rawX, rawY)
     }
 
-    fun handleExternalDragUp(rawX: Float, rawY: Float) {
+    fun handleExternalDragUp(rawX: Float, rawY: Float, forceAutoFold: Boolean = false) {
         removeCallbacks(hoverSwitchRunnable)
         hoverStartMs = 0L
         hoverTargetIndex = -1
@@ -434,7 +432,7 @@ class RadialMenuView(
         val selected = allNodes.getOrNull(hoveredIndex)
         if (selected != null) {
             onItemSelected(selected.item)
-        } else if (!stayOpenOnRelease) {
+        } else if (forceAutoFold || !stayOpenOnRelease) {
             onDismiss()
         } else {
             hoveredIndex = -1
