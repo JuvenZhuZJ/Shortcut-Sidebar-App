@@ -13,8 +13,8 @@ android {
         applicationId = "com.juvenzhu.shortcutsidebar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.9.6-prototype"
+        versionCode = 30
+        versionName = "0.9.7-prototype"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

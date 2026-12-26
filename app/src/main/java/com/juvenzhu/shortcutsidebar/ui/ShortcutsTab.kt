@@ -1,5 +1,6 @@
 package com.juvenzhu.shortcutsidebar.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Security
@@ -234,27 +237,46 @@ fun ShortcutsTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
-        // 1. GOVERNING SHORTCUT SETS CARD
+        // 1. FOLDABLE SHORTCUT SETS CARD (chips always visible to switch sets; unfold for Rename/Duplicate/Delete & Scenarios)
         item(key = "shortcut_sets_manager") {
+            var setsCardExpanded by rememberSaveable { mutableStateOf(false) }
+
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { setsCardExpanded = !setsCardExpanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Choose a Set to Edit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Assign sets to edges in the Edges tab · L / R = Active Edge · ✦ = App Scenario",
+                                "L / R = Edge · HL / HR = Hover-Hold · ✦ = Scenario",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Text(
+                            text = if (setsCardExpanded) "Less" else "Manage",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = if (setsCardExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = if (setsCardExpanded) "Collapse set management" else "Expand set management",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
 
-                    // Set selector chips (with L, R, and Scenario ✦ badges)
+                    // Set selector chips (always visible even when folded so switching sets is 1 tap)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -262,6 +284,8 @@ fun ShortcutsTab(
                         sets.forEach { set ->
                             val isLeft = settings.leftEdge.assignedSetId == set.id
                             val isRight = settings.rightEdge.assignedSetId == set.id
+                            val isLeftHover = settings.leftEdge.radialHoverSwitchSetId == set.id
+                            val isRightHover = settings.rightEdge.radialHoverSwitchSetId == set.id
                             val hasScenario = set.triggerAppPackages.isNotEmpty()
                             val countLabel = if (set.isRecentAppsSet) set.recentAppsCount else set.items.size
                             FilterChip(
@@ -277,18 +301,16 @@ fun ShortcutsTab(
                                     }
                                     else -> null
                                 },
-                                trailingIcon = if (isLeft || isRight || hasScenario) {
+                                trailingIcon = if (isLeft || isRight || isLeftHover || isRightHover || hasScenario) {
                                     {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            if (isLeft) {
-                                                EdgeBadgePill("L")
-                                            }
-                                            if (isRight) {
-                                                EdgeBadgePill("R")
-                                            }
+                                            if (isLeft) EdgeBadgePill("L")
+                                            if (isRight) EdgeBadgePill("R")
+                                            if (isLeftHover) EdgeBadgePill("HL", isHover = true)
+                                            if (isRightHover) EdgeBadgePill("HR", isHover = true)
                                             if (hasScenario) {
                                                 Icon(
                                                     Icons.Default.AutoAwesome,
@@ -309,100 +331,104 @@ fun ShortcutsTab(
                         )
                     }
 
-                    // Set management actions (Rename / Duplicate / Delete — built-in Recent Apps set cannot be deleted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = { showRenameSetDialog = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Rename")
-                        }
-                        if (!activeSet.isRecentAppsSet) {
-                            TextButton(
-                                onClick = {
-                                    val copy = activeSet.copy(
-                                        id = UUID.randomUUID().toString(),
-                                        name = "${activeSet.name} Copy",
-                                        triggerAppPackages = emptyList()
-                                    )
-                                    onUpdateSettings { it.copy(shortcutSets = it.normalized().shortcutSets + copy) }
-                                    selectedSetId = copy.id
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Duplicate")
-                            }
-                            if (sets.count { !it.isRecentAppsSet } > 1) {
+                    // Foldable management controls (Rename / Duplicate / Delete + Auto-Switch Scenarios)
+                    AnimatedVisibility(visible = setsCardExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
-                                    onClick = {
-                                        val remaining = sets.filterNot { it.id == activeSet.id }
-                                        val fallbackId = remaining.first().id
-                                        onUpdateSettings { current ->
-                                            current.copy(
-                                                shortcutSets = remaining,
-                                                rightEdge = if (current.rightEdge.assignedSetId == activeSet.id) {
-                                                    current.rightEdge.copy(assignedSetId = fallbackId)
-                                                } else current.rightEdge,
-                                                leftEdge = if (current.leftEdge.assignedSetId == activeSet.id) {
-                                                    current.leftEdge.copy(assignedSetId = fallbackId)
-                                                } else current.leftEdge
-                                            )
-                                        }
-                                        selectedSetId = fallbackId
-                                    },
+                                    onClick = { showRenameSetDialog = true },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Delete")
+                                    Text("Rename")
+                                }
+                                if (!activeSet.isRecentAppsSet) {
+                                    TextButton(
+                                        onClick = {
+                                            val copy = activeSet.copy(
+                                                id = UUID.randomUUID().toString(),
+                                                name = "${activeSet.name} Copy",
+                                                triggerAppPackages = emptyList()
+                                            )
+                                            onUpdateSettings { it.copy(shortcutSets = it.normalized().shortcutSets + copy) }
+                                            selectedSetId = copy.id
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Duplicate")
+                                    }
+                                    if (sets.count { !it.isRecentAppsSet } > 1) {
+                                        TextButton(
+                                            onClick = {
+                                                val remaining = sets.filterNot { it.id == activeSet.id }
+                                                val fallbackId = remaining.first().id
+                                                onUpdateSettings { current ->
+                                                    current.copy(
+                                                        shortcutSets = remaining,
+                                                        rightEdge = if (current.rightEdge.assignedSetId == activeSet.id) {
+                                                            current.rightEdge.copy(assignedSetId = fallbackId)
+                                                        } else current.rightEdge,
+                                                        leftEdge = if (current.leftEdge.assignedSetId == activeSet.id) {
+                                                            current.leftEdge.copy(assignedSetId = fallbackId)
+                                                        } else current.leftEdge
+                                                    )
+                                                }
+                                                selectedSetId = fallbackId
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Delete")
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    HorizontalDivider()
+                            HorizontalDivider()
 
-                    // Per-App Scenario Auto-Switching
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Auto-Switch Scenario Apps (${activeSet.triggerAppPackages.size})",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = { showScenarioAppsDialog = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                        ) {
-                            Text("Choose Apps")
-                        }
-                    }
-                    if (activeSet.triggerAppPackages.isEmpty()) {
-                        Text(
-                            "Optional: Pick apps so the sidebar automatically switches to \"${activeSet.name}\" whenever you use them.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        val triggerNames = activeSet.triggerAppPackages.map { pkg ->
-                            allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
-                        }
-                        Text(
-                            "Auto-activates in: ${triggerNames.joinToString(", ")}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        if (!permissions.usageStatsGranted && !permissions.accessibilityEnabled) {
-                            FilledTonalButton(
-                                onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
-                            ) {
-                                Text("Grant Usage Access to Enable Auto-Switch")
+                            // Per-App Scenario Auto-Switching
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "Auto-Switch Scenario Apps (${activeSet.triggerAppPackages.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = { showScenarioAppsDialog = true },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Choose Apps")
+                                }
+                            }
+                            if (activeSet.triggerAppPackages.isEmpty()) {
+                                Text(
+                                    "Optional: Pick apps so the sidebar automatically switches to \"${activeSet.name}\" whenever you use them.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                val triggerNames = activeSet.triggerAppPackages.map { pkg ->
+                                    allApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                                }
+                                Text(
+                                    "Auto-activates in: ${triggerNames.joinToString(", ")}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (!permissions.usageStatsGranted && !permissions.accessibilityEnabled) {
+                                    FilledTonalButton(
+                                        onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
+                                    ) {
+                                        Text("Grant Usage Access to Enable Auto-Switch")
+                                    }
+                                }
                             }
                         }
                     }
@@ -470,6 +496,8 @@ fun ShortcutsTab(
             item(key = "active_set_editor_${activeSet.id}") {
                 val activeOnLeft = settings.leftEdge.assignedSetId == activeSet.id
                 val activeOnRight = settings.rightEdge.assignedSetId == activeSet.id
+                val activeOnLeftHover = settings.leftEdge.radialHoverSwitchSetId == activeSet.id
+                val activeOnRightHover = settings.rightEdge.radialHoverSwitchSetId == activeSet.id
                 val activeHasScenario = activeSet.triggerAppPackages.isNotEmpty()
 
                 Card(
@@ -519,6 +547,8 @@ fun ShortcutsTab(
                                 }
                                 if (activeOnLeft) EdgeBadgePill("L")
                                 if (activeOnRight) EdgeBadgePill("R")
+                                if (activeOnLeftHover) EdgeBadgePill("HL", isHover = true)
+                                if (activeOnRightHover) EdgeBadgePill("HR", isHover = true)
                                 if (activeHasScenario) {
                                     Icon(
                                         Icons.Default.AutoAwesome,
@@ -1022,16 +1052,17 @@ fun ShortcutsTab(
 }
 
 @Composable
-fun EdgeBadgePill(letter: String) {
+fun EdgeBadgePill(letter: String, isHover: Boolean = false) {
+    val tint = if (isHover) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        color = tint.copy(alpha = 0.18f)
     ) {
         Text(
             text = letter,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = tint,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
         )
     }

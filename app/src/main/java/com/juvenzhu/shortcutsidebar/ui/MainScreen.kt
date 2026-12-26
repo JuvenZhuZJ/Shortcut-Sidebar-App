@@ -34,8 +34,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -953,30 +955,68 @@ private fun EdgesTab(
             }
         }
 
-        // Hover-Hold Shortcut Set Switching (available for Radial Pie, Slim Floating Dock, and Grid Side Panel)
+        // Hover-Hold Shortcut Set Switching (compact dropdown menu, available for all 3 layouts)
         Card(shape = RoundedCornerShape(18.dp)) {
+            var hoverMenuExpanded by remember { mutableStateOf(false) }
+            val selectedHoverSet = sets.firstOrNull { it.id == edge.radialHoverSwitchSetId }
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Hover-Hold Set Switch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Hold your finger over any shortcut for the set delay to switch to another Shortcut Set. Slide your finger back to the screen edge to return to your default set.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    FilterChip(
-                        selected = edge.radialHoverSwitchSetId == null,
-                        onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = null)) },
-                        label = { Text("Off") }
-                    )
-                    sets.filter { it.id != edge.assignedSetId }.forEach { set ->
-                        FilterChip(
-                            selected = edge.radialHoverSwitchSetId == set.id,
-                            onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = set.id)) },
-                            label = { Text(set.name) }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Hover-Hold Set Switch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Hold over any shortcut to switch sets. Slide back to the screen edge to return.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Box {
+                        OutlinedButton(
+                            onClick = { hoverMenuExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = selectedHoverSet?.name ?: "Off",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.ExpandMore,
+                                contentDescription = "Choose Hover-Hold set",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = hoverMenuExpanded,
+                            onDismissRequest = { hoverMenuExpanded = false }
+                        ) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Off") },
+                                trailingIcon = if (edge.radialHoverSwitchSetId == null) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                onClick = {
+                                    onUpdateEdge(edge.copy(radialHoverSwitchSetId = null))
+                                    hoverMenuExpanded = false
+                                }
+                            )
+                            sets.filter { it.id != edge.assignedSetId }.forEach { set ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(set.name) },
+                                    trailingIcon = if (edge.radialHoverSwitchSetId == set.id) {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        onUpdateEdge(edge.copy(radialHoverSwitchSetId = set.id))
+                                        hoverMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
                 if (edge.radialHoverSwitchSetId != null) {

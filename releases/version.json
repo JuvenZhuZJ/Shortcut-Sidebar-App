@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "0.9.6-prototype",
+  "versionCode": 30,
+  "versionName": "0.9.7-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "3315492ce1551ed94d4280d68eb9ac4c06e7ed4bf401c5fff488ca8546d57316",
-  "releaseNotes": "• Fixed the bug where saving Add Apps / Quick Toggles / System Actions or reordering icons in Grid, Dock, or Pie mode jumped back to the Default shortcut set instead of staying on the set you are editing\n• Redesigned the active Shortcut Set editor into one unified card with a large bold heading showing the set's name, item count, and active edge badges, grouped together with Add Apps, Quick Toggle, System Action, Folder, mode switcher, Undo/Redo, and the app order card\n• Cleaned up the redundancy between Edges and Shortcuts tabs: Edges now exclusively assigns which Default Set opens on each edge, while Shortcuts exclusively chooses and edits what's inside each set (with read-only L / R / Scenario badges)"
+  "sha256": "bebd2846508987e49ccdce9dbe980ef296985a97d7b173243d81f5143c6edebd",
+  "releaseNotes": "• Made the 'Choose a Set to Edit' card foldable (starts folded so you can switch sets in 1 tap while saving screen space; tap 'Manage' to unfold Rename, Duplicate, Delete, and Auto-Switch Scenarios)\n• Added distinct HL / HR badges to mark which Shortcut Sets are assigned as the Left or Right Edge Hover-Hold Set (both on the set chips and next to the active set heading)\n• Converted 'Hover-Hold Set Switch' on the Edges tab into a compact dropdown menu so it takes up much less vertical space"
 }
