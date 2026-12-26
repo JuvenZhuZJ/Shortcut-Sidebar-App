@@ -470,7 +470,7 @@ class SidebarOverlayService : Service() {
         } else {
             resources.displayMetrics.heightPixels
         }
-        val anchorYRaw = screenHeightPx * 0.36f
+        val anchorYRaw = screenHeightPx * 0.28f
         val (resolvedSet, _) = currentSettings.resolveShortcutSet(previewEdge, null)
         val resolvedItems = resolveItemsForSet(resolvedSet)
 
@@ -508,6 +508,7 @@ class SidebarOverlayService : Service() {
                 hapticFeedback = false,
                 palette = palette,
                 scrimAlpha = scrimAlpha,
+                animateEntry = false,
                 onItemClicked = {},
                 onDismiss = {}
             ).rootView

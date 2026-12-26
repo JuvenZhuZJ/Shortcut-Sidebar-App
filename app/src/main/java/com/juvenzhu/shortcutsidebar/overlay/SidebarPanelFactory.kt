@@ -73,6 +73,7 @@ object SidebarPanelFactory {
         hapticFeedback: Boolean,
         palette: OverlayPalette,
         scrimAlpha: Int = 85,
+        animateEntry: Boolean = true,
         onItemClicked: (ShortcutItem) -> Unit,
         onDismiss: () -> Unit
     ): PanelOverlayController {
@@ -334,15 +335,20 @@ object SidebarPanelFactory {
             clampCardVertically(actualRootH, actualCardH)
         }
 
-        val startOffset = (if (edge.side == EdgeSide.RIGHT) 64f else -64f) * density
-        card.translationX = startOffset
-        card.alpha = 0f
-        card.animate()
-            .translationX(0f)
-            .alpha(1f)
-            .setDuration(150L)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        if (animateEntry) {
+            val startOffset = (if (edge.side == EdgeSide.RIGHT) 64f else -64f) * density
+            card.translationX = startOffset
+            card.alpha = 0f
+            card.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(150L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            card.translationX = 0f
+            card.alpha = 1f
+        }
 
         val loc = IntArray(2)
         fun findCellAt(rawX: Float, rawY: Float): InteractiveCell? {

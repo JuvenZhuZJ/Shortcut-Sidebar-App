@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "0.8.3-prototype",
+  "versionCode": 17,
+  "versionName": "0.8.4-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "e96b72b4a1685397458018a0fd34fd89ffaeabd44eba7f34d54b2dd3d6e9ab83",
-  "releaseNotes": "• Removed the floating hovered app name pill from the center of the screen in the Radial Pie Menu\n• Style tab now automatically opens to your active edge's layout (e.g., Radial Pie instead of defaulting to Grid Panel) and shows which edge(s) use it\n• Fixed 100% opacity so both the sidebar background and icon circles/tiles are completely solid (no residual 92% translucency)\n• Added instant live on-screen sidebar preview while holding and dragging Opacity, Radial Arc Size, Corner Roundness, Icon Size, and Screen Dim sliders (dismisses when you lift your finger)\n• Expanded Icon Size (28–64 dp) and Radial Arc Size (70%–140%) ranges for more noticeable customization"
+  "sha256": "ecb5b33e028c3404b55c5e7697f046c9dc7774735a65471e30e9b528aa8e24dd",
+  "releaseNotes": "• Fixed live Style preview dimming the settings screen while adjusting Opacity, Radial Arc Size, Corner Roundness, or Icon Size (screen dimming now only previews when dragging the Screen Dim Strength slider)\n• Fixed Grid Panel and Slim Dock appearing translucent at 100% opacity during live slider previews (disabled the 150ms fade-in animation from alpha 0 on live preview updates)\n• Raised the live preview anchor higher on screen (28% height) so it stays clear of the sliders at the bottom while dragging"
 }

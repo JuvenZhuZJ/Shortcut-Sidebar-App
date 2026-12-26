@@ -384,8 +384,8 @@ fun StyleAndPrivacyTab(
                         SidebarOverlayService.showOrUpdateStylePreview(
                             layout = selectedLayout,
                             style = nextStyle,
-                            dimScreen = settings.dimScreenOnOpen,
-                            dimAmount = settings.screenDimAmount
+                            dimScreen = false,
+                            dimAmount = 0f
                         )
                     },
                     onFinished = { SidebarOverlayService.hideStylePreview() }
@@ -402,8 +402,8 @@ fun StyleAndPrivacyTab(
                             SidebarOverlayService.showOrUpdateStylePreview(
                                 layout = selectedLayout,
                                 style = nextStyle,
-                                dimScreen = settings.dimScreenOnOpen,
-                                dimAmount = settings.screenDimAmount
+                                dimScreen = false,
+                                dimAmount = 0f
                             )
                         },
                         onFinished = { SidebarOverlayService.hideStylePreview() }
@@ -420,8 +420,8 @@ fun StyleAndPrivacyTab(
                             SidebarOverlayService.showOrUpdateStylePreview(
                                 layout = selectedLayout,
                                 style = nextStyle,
-                                dimScreen = settings.dimScreenOnOpen,
-                                dimAmount = settings.screenDimAmount
+                                dimScreen = false,
+                                dimAmount = 0f
                             )
                         },
                         onFinished = { SidebarOverlayService.hideStylePreview() }
@@ -439,8 +439,8 @@ fun StyleAndPrivacyTab(
                         SidebarOverlayService.showOrUpdateStylePreview(
                             layout = selectedLayout,
                             style = nextStyle,
-                            dimScreen = settings.dimScreenOnOpen,
-                            dimAmount = settings.screenDimAmount
+                            dimScreen = false,
+                            dimAmount = 0f
                         )
                     },
                     onFinished = { SidebarOverlayService.hideStylePreview() }
