@@ -837,9 +837,14 @@ private fun EdgesTab(
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = if (settings.mirrorEdges) "Shortcut Set (Both Edges)" else "Shortcut Set (${edge.side.displayName})",
+                    text = if (settings.mirrorEdges) "Default Set (Both Edges)" else "Default Set (${edge.side.displayName})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Choose which Shortcut Set opens when you trigger this edge. Edit each set's apps and order in the Shortcuts tab.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

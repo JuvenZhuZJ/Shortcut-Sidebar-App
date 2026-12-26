@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,11 +141,16 @@ fun ShortcutsTab(
     val density = LocalDensity.current
     val sets = settings.normalized().shortcutSets
 
-    var selectedSetId by remember(sets) {
+    var selectedSetId by rememberSaveable {
         mutableStateOf(
             if (sets.any { it.id == settings.rightEdge.assignedSetId }) settings.rightEdge.assignedSetId
             else sets.first().id
         )
+    }
+    LaunchedEffect(sets) {
+        if (sets.none { it.id == selectedSetId }) {
+            selectedSetId = sets.first().id
+        }
     }
     val activeSet = sets.firstOrNull { it.id == selectedSetId } ?: sets.first()
     var previewLayoutOverride by remember(activeSet.id) { mutableStateOf<SidebarLayoutStyle?>(null) }
@@ -239,9 +245,9 @@ fun ShortcutsTab(
                         Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Shortcut Sets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Choose a Set to Edit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "L = Left Edge · R = Right Edge · ✦ = App Scenario",
+                                "Assign sets to edges in the Edges tab · L / R = Active Edge · ✦ = App Scenario",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -360,37 +366,6 @@ fun ShortcutsTab(
 
                     HorizontalDivider()
 
-                    // Edge Assignment
-                    Text("Use \"${activeSet.name}\" on:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val onRight = settings.rightEdge.assignedSetId == activeSet.id
-                        val onLeft = settings.leftEdge.assignedSetId == activeSet.id
-                        FilterChip(
-                            selected = onRight,
-                            onClick = {
-                                onUpdateSettings { it.withEdge(it.rightEdge.copy(assignedSetId = activeSet.id)) }
-                            },
-                            label = { Text(if (settings.mirrorEdges) "Both Edges (Mirrored)" else "Right Edge") },
-                            leadingIcon = if (onRight) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null
-                        )
-                        if (!settings.mirrorEdges) {
-                            FilterChip(
-                                selected = onLeft,
-                                onClick = {
-                                    onUpdateSettings { it.withEdge(it.leftEdge.copy(assignedSetId = activeSet.id)) }
-                                },
-                                label = { Text("Left Edge") },
-                                leadingIcon = if (onLeft) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                } else null
-                            )
-                        }
-                    }
-
-                    HorizontalDivider()
-
                     // Per-App Scenario Auto-Switching
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -492,127 +467,189 @@ fun ShortcutsTab(
                 SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
             }
 
-            item(key = "add_items_bar") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Items in \"${activeSet.name}\"",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AssistChip(
-                            onClick = { showAppPicker = true },
-                            label = { Text("Add Apps") },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                        AssistChip(
-                            onClick = { showToggleDialog = true },
-                            label = { Text("Quick Toggle") },
-                            leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                        AssistChip(
-                            onClick = { showSystemDialog = true },
-                            label = { Text("System Action") },
-                            leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                        AssistChip(
-                            onClick = {
-                                editingFolder = null
-                                showFolderDialog = true
-                            },
-                            label = { Text("Folder") },
-                            leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        )
-                    }
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val modeLabels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
-                        SidebarLayoutStyle.entries.forEachIndexed { idx, mode ->
-                            SegmentedButton(
-                                selected = effectivePreviewLayout == mode,
-                                onClick = { previewLayoutOverride = mode },
-                                shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
-                            ) {
-                                Text(modeLabels[idx], maxLines = 1)
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "$layoutHint · Long-press & drag to reorder",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FilledTonalIconButton(
-                            onClick = { performUndo() },
-                            enabled = undoStack.isNotEmpty(),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Undo,
-                                contentDescription = "Undo",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        FilledTonalIconButton(
-                            onClick = { performRedo() },
-                            enabled = redoStack.isNotEmpty(),
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Redo,
-                                contentDescription = "Redo",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            item(key = "active_set_editor_${activeSet.id}") {
+                val activeOnLeft = settings.leftEdge.assignedSetId == activeSet.id
+                val activeOnRight = settings.rightEdge.assignedSetId == activeSet.id
+                val activeHasScenario = activeSet.triggerAppPackages.isNotEmpty()
 
-            // WYSIWYG PANEL-MATCHED DRAG-AND-DROP LAYOUT EDITOR
-            if (activeSet.items.isEmpty()) {
-                item(key = "empty_items") {
-                    Box(
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            "No shortcuts in \"${activeSet.name}\" yet.\nUse the buttons above to add apps, toggles, or actions.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            } else {
-                item(key = "panel_layout_editor_${activeSet.id}_$effectivePreviewLayout") {
-                    PanelLayoutShortcutEditor(
-                        items = activeSet.items,
-                        layoutStyle = effectivePreviewLayout,
-                        side = layoutEdge.side,
-                        gridColumns = layoutEdge.gridColumns.coerceIn(2, 6),
-                        onCommitOrder = { before, after ->
-                            if (before != after) {
-                                pushUndoSnapshot(before)
-                                updateActiveSet { it.copy(items = after) }
+                        // Prominent active Shortcut Set heading
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "EDITING SHORTCUT SET",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = activeSet.name,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "${activeSet.items.size}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                if (activeOnLeft) EdgeBadgePill("L")
+                                if (activeOnRight) EdgeBadgePill("R")
+                                if (activeHasScenario) {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = "Auto-switch scenario assigned",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
-                        },
-                        onRemove = { item ->
-                            updateItemsWithHistory { list -> list.filterNot { it.id == item.id } }
-                        },
-                        onEditFolder = { folder ->
-                            editingFolder = folder
-                            showFolderDialog = true
                         }
-                    )
+
+                        // Add items action row grouped directly under the heading
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AssistChip(
+                                onClick = { showAppPicker = true },
+                                label = { Text("Add Apps") },
+                                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                            AssistChip(
+                                onClick = { showToggleDialog = true },
+                                label = { Text("Quick Toggle") },
+                                leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                            AssistChip(
+                                onClick = { showSystemDialog = true },
+                                label = { Text("System Action") },
+                                leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                            AssistChip(
+                                onClick = {
+                                    editingFolder = null
+                                    showFolderDialog = true
+                                },
+                                label = { Text("Folder") },
+                                leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                        }
+
+                        HorizontalDivider()
+
+                        // 3-way preview mode switcher
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            val modeLabels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
+                            SidebarLayoutStyle.entries.forEachIndexed { idx, mode ->
+                                SegmentedButton(
+                                    selected = effectivePreviewLayout == mode,
+                                    onClick = { previewLayoutOverride = mode },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
+                                ) {
+                                    Text(modeLabels[idx], maxLines = 1)
+                                }
+                            }
+                        }
+
+                        // Layout hint + circular Undo/Redo buttons right above the app order card
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "$layoutHint · Long-press & drag to reorder",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalIconButton(
+                                onClick = { performUndo() },
+                                enabled = undoStack.isNotEmpty(),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = "Undo",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            FilledTonalIconButton(
+                                onClick = { performRedo() },
+                                enabled = redoStack.isNotEmpty(),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Redo,
+                                    contentDescription = "Redo",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        // WYSIWYG PANEL-MATCHED DRAG-AND-DROP LAYOUT EDITOR
+                        if (activeSet.items.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "No shortcuts in \"${activeSet.name}\" yet.\nUse the buttons above to add apps, toggles, or actions.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        } else {
+                            key(activeSet.id, effectivePreviewLayout) {
+                                PanelLayoutShortcutEditor(
+                                    items = activeSet.items,
+                                    layoutStyle = effectivePreviewLayout,
+                                    side = layoutEdge.side,
+                                    gridColumns = layoutEdge.gridColumns.coerceIn(2, 6),
+                                    onCommitOrder = { before, after ->
+                                        if (before != after) {
+                                            pushUndoSnapshot(before)
+                                            updateActiveSet { it.copy(items = after) }
+                                        }
+                                    },
+                                    onRemove = { item ->
+                                        updateItemsWithHistory { list -> list.filterNot { it.id == item.id } }
+                                    },
+                                    onEditFolder = { folder ->
+                                        editingFolder = folder
+                                        showFolderDialog = true
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "0.9.5-prototype",
+  "versionCode": 29,
+  "versionName": "0.9.6-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "20a61c7967d04ad4fb893667cf12dcc0bc9387fcd13336e2d3a9e8613caf6703",
-  "releaseNotes": "• Fixed drag-and-drop shaking and incremental stepping in the shortcut order card by updating order synchronously during drag with an inner core hit zone and committing once on release\n• Separated Undo and Redo history per layout mode (Grid Panel, Slim Dock, and Radial Pie each keep their own independent Undo/Redo stack)\n• Added 9 new System Actions with custom Material vector icons: App Drawer, Split Screen, Close Shade, Play / Pause Media, Next Track, Previous Track, Volume Up, Volume Down, and Voice Assistant\n• Enabled Hover-Hold Set Switch for Slim Floating Dock and Grid Side Panel in addition to Radial Pie Menu\n• Changed Hover-Hold return-to-default across all 3 layouts so sliding back to the screen edge returns to your default set instead of triggering on empty space between icons"
+  "sha256": "3315492ce1551ed94d4280d68eb9ac4c06e7ed4bf401c5fff488ca8546d57316",
+  "releaseNotes": "• Fixed the bug where saving Add Apps / Quick Toggles / System Actions or reordering icons in Grid, Dock, or Pie mode jumped back to the Default shortcut set instead of staying on the set you are editing\n• Redesigned the active Shortcut Set editor into one unified card with a large bold heading showing the set's name, item count, and active edge badges, grouped together with Add Apps, Quick Toggle, System Action, Folder, mode switcher, Undo/Redo, and the app order card\n• Cleaned up the redundancy between Edges and Shortcuts tabs: Edges now exclusively assigns which Default Set opens on each edge, while Shortcuts exclusively chooses and edits what's inside each set (with read-only L / R / Scenario badges)"
 }
