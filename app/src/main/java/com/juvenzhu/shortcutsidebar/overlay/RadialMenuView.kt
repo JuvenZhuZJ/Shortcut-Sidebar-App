@@ -244,24 +244,25 @@ class RadialMenuView(
     }
 
     private fun layoutCurrentNodes(w: Int, h: Int) {
-        val scale = radialScale.coerceIn(0.70f, 1.40f)
+        val scale = radialScale.coerceIn(0.40f, 1.40f)
         val hasOuter = outerPetalNodes.isNotEmpty()
 
         // Max allowable total radius so the menu never clips off screen horizontally or vertically
         val safeTop = 64f * density
         val safeBottom = 56f * density
         val maxTotalRadius = min(w * 0.86f, ((h - safeTop - safeBottom) / 2f).coerceAtLeast(110f * density))
-        var nodeR = (baseIconPx * 0.58f).coerceAtLeast(16f * density)
-        var outerNodeR = nodeR * 0.88f
+        var nodeR = (baseIconPx * 0.56f).coerceAtLeast(15f * density)
+        var outerNodeR = nodeR * 0.86f
 
-        val spanDeg = 144.0
-        val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
-        val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
+        val spanDeg = 156.0
+        val startDeg = if (side == EdgeSide.RIGHT) 258.0 else -78.0
+        val endDeg = if (side == EdgeSide.RIGHT) 102.0 else 78.0
 
-        // 1. Compute dynamic inner radius guaranteed to have zero overlap for any icon size/count
+        // 1. Compute dynamic inner radius: allow compact packing down to tight non-overlapping icon spacing
         val innerCount = innerNodes.size
-        val minChordGap = nodeR * 2.24f
-        var innerRadius = 96f * density * scale
+        // Visible icon diameter is 2 * (nodeR * 0.72) = 1.44 * nodeR; 1.62 * nodeR gives tight, crisp non-overlapping spacing
+        val minChordGap = nodeR * 1.62f
+        var innerRadius = 92f * density * scale
         if (innerCount > 1) {
             val stepRad = Math.toRadians(spanDeg) / (innerCount - 1)
             val requiredR = minChordGap / (2f * sin(stepRad / 2.0).toFloat().coerceAtLeast(0.08f))
@@ -270,12 +271,12 @@ class RadialMenuView(
 
         // 2. Compute compact "flower petal" outer radius nestled in the gaps between inner icons
         var outerRadius = if (hasOuter) {
-            val flowerStep = (nodeR + outerNodeR) * 0.86f
+            val flowerStep = (nodeR + outerNodeR) * 0.72f
             var r = innerRadius + flowerStep
             if (outerPetalNodes.size > 1) {
-                val outerSpan = Math.toRadians(if (innerCount > 2) spanDeg else 132.0)
+                val outerSpan = Math.toRadians(if (innerCount > 2) spanDeg else 140.0)
                 val outerStepRad = outerSpan / (outerPetalNodes.size - 1)
-                val reqOuterR = (outerNodeR * 2.20f) / (2f * sin(outerStepRad / 2.0).toFloat().coerceAtLeast(0.08f))
+                val reqOuterR = (outerNodeR * 1.62f) / (2f * sin(outerStepRad / 2.0).toFloat().coerceAtLeast(0.08f))
                 r = max(r, reqOuterR)
             }
             r
@@ -283,7 +284,7 @@ class RadialMenuView(
             innerRadius
         }
 
-        val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 14f * density
+        val desiredOuterBg = outerRadius + (if (hasOuter) outerNodeR else nodeR) + 12f * density
 
         if (desiredOuterBg > maxTotalRadius && desiredOuterBg > 0f) {
             val shrink = maxTotalRadius / desiredOuterBg

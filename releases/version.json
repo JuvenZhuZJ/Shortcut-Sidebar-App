@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "0.8.6-prototype",
+  "versionCode": 20,
+  "versionName": "0.8.7-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "5c8d6b6d11843bf48e8d52441781ca3d98a55661752091f262e8636aa7749cbc",
-  "releaseNotes": "• Fixed the Android 12–16 80% opacity cap by removing FLAG_NOT_TOUCHABLE from the sidebar overlay window — both app icons (at all opacity levels) and the sidebar panel (at 100% opacity) are now genuinely 100% solid opaque with zero bleed-through\n• Moved the live Style slider preview in-app with touch pass-through so dragging Opacity, Arc Size, Corner Roundness, Icon Size, or Screen Dim previews at true 100% opacity\n• Added a 3-way layout mode switcher (Grid Panel / Slim Dock / Radial Pie) right inside the Shortcuts tab so you can preview and drag-reorder apps in any layout without leaving the Shortcuts page"
+  "sha256": "bbbd1a5729103bd50a6276477aa6a116a5679fe2fbfe18908ccf0dd5b0f71ae6",
+  "releaseNotes": "• Made the Radial Pie arc significantly tighter and more compact: lowered minimum Radial Arc Size to 40% (40%–140%), widened arc span to 156°, and tightened the non-overlapping chord spacing (2.24x → 1.62x) so icons sit right beside your thumb without wasted gap or overlap"
 }

@@ -407,7 +407,7 @@ fun StyleAndPrivacyTab(
                     StyleSlider(
                         label = "Radial Arc Size (${(layoutStyle.radialScale * 100).roundToInt()}%)",
                         value = layoutStyle.radialScale,
-                        range = 0.70f..1.40f,
+                        range = 0.40f..1.40f,
                         onChange = { v ->
                             val nextStyle = layoutStyle.copy(radialScale = v)
                             updateStyle { it.copy(radialScale = v) }
@@ -680,7 +680,7 @@ private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val anchorX = size.width
         val anchorY = size.height / 2f
-        val baseR = (size.height * 0.40f) * style.radialScale.coerceIn(0.70f, 1.40f)
+        val baseR = (size.height * 0.40f) * style.radialScale.coerceIn(0.40f, 1.40f)
         drawArc(
             color = Color(palette.panelBackground),
             startAngle = 90f,
