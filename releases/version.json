@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "0.8.8-prototype",
+  "versionCode": 22,
+  "versionName": "0.8.9-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "c2facab434e27d1f7d7c5ec9b535b89a38a5f14b5d9d943e64f5b92c896d4c10",
-  "releaseNotes": "• Fixed top and bottom Radial Pie icons getting cropped off the screen edge by dynamically shifting the arc anchor inward relative to icon size and arc radius (with seamless background edge extension when opacity > 0%)\n• Converted Radial Arc Size to a true 0%–100% relative ratio: 0% is always the tightest non-overlapping fit for your current icon size & shortcut count, and 100% is the widest screen-safe arc with smooth scaling across the entire slider"
+  "sha256": "dc8a8ae752f885e8b95dd2aea6dd78d6a13ce7ed5b558ed0f9aa7e471bee5a6f",
+  "releaseNotes": "• Fixed top and bottom Radial Pie icons getting cropped off the screen edge by dynamically shifting the arc anchor inward relative to icon size and arc radius (with seamless background edge extension when opacity > 0%)\n• Converted Radial Arc Size to a true 0%–100% relative ratio: 0% is always the tightest non-overlapping fit for your current icon size & shortcut count, and 100% is the widest screen-safe arc with smooth scaling across the entire slider\n• Equalized all three Style color preset rows (Background, Tile Surface / Icon Node, and Accent / Handle) to 10 preset colors each (+ 1 Custom button) so every row is symmetrical"
 }
