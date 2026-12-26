@@ -48,6 +48,8 @@ class SidebarAccessibilityService : AccessibilityService() {
             SystemActionType.HOME -> GLOBAL_ACTION_HOME
             SystemActionType.RECENTS -> GLOBAL_ACTION_RECENTS
             SystemActionType.NOTIFICATIONS -> GLOBAL_ACTION_NOTIFICATIONS
+            SystemActionType.QUICK_SETTINGS -> GLOBAL_ACTION_QUICK_SETTINGS
+            SystemActionType.POWER_DIALOG -> GLOBAL_ACTION_POWER_DIALOG
             SystemActionType.LOCK_SCREEN -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_LOCK_SCREEN
                 else return false

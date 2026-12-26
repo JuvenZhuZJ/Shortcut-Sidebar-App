@@ -34,10 +34,19 @@ enum class EdgeSide(val displayName: String) {
 @Serializable
 enum class QuickToggleType(val displayName: String) {
     FLASHLIGHT("Flashlight"),
-    WIFI_SETTINGS("Wi-Fi Panel"),
+    WIFI_SETTINGS("Wi-Fi / Internet"),
     BLUETOOTH_SETTINGS("Bluetooth"),
     VOLUME_PANEL("Volume"),
-    SOUND_MODE("Ring / Vibrate")
+    SOUND_MODE("Ring / Vibrate"),
+    DO_NOT_DISTURB("Do Not Disturb"),
+    AUTO_ROTATE("Auto-Rotate"),
+    AIRPLANE_MODE("Airplane Mode"),
+    LOCATION("Location / GPS"),
+    NFC("NFC"),
+    HOTSPOT("Hotspot"),
+    DISPLAY_BRIGHTNESS("Display & Brightness"),
+    BATTERY_SAVER("Battery Saver"),
+    CAMERA("Camera")
 }
 
 @Serializable
@@ -45,9 +54,11 @@ enum class SystemActionType(val displayName: String) {
     BACK("Back"),
     HOME("Home"),
     RECENTS("Recents"),
+    NOTIFICATIONS("Notifications"),
+    QUICK_SETTINGS("Quick Settings"),
     LOCK_SCREEN("Lock Screen"),
     SCREENSHOT("Screenshot"),
-    NOTIFICATIONS("Notifications")
+    POWER_DIALOG("Power Menu")
 }
 
 @Serializable

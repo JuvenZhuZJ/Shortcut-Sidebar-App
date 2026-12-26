@@ -230,7 +230,7 @@ object SidebarPanelFactory {
                     setPadding(dp(12), dp(16), dp(12), dp(16))
                 })
             } else {
-                val cols = if (isSlim) 1 else edge.gridColumns.coerceIn(2, 4)
+                val cols = if (isSlim) 1 else edge.gridColumns.coerceIn(2, 6)
                 val grid = GridLayout(context).apply {
                     columnCount = cols
                     if (!isSlim && edge.side == EdgeSide.RIGHT) {
@@ -259,8 +259,8 @@ object SidebarPanelFactory {
         card.addView(contentHolder)
 
         val horizontalGravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
-        // Move Slim Floating Dock inward (34dp) so the finger holding the edge never covers it; Grid Panel sits cleanly at 12dp
-        val edgeMargin = if (isSlim) dp(34) else dp(12)
+        // Offset both Grid Panel and Slim Dock 34dp inward so the finger holding the edge never covers the icons
+        val edgeMargin = dp(34)
         val safeTop = dp(56)
         val safeBottom = dp(56)
 

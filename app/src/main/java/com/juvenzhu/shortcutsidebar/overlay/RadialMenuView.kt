@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
@@ -395,6 +396,9 @@ class RadialMenuView(
         }
     }
 
+    private val arcFillPath = Path()
+    private val arcBorderPath = Path()
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
@@ -405,21 +409,41 @@ class RadialMenuView(
             anchorX + outerBgRadius,
             anchorY + outerBgRadius
         )
-        if (side == EdgeSide.RIGHT && anchorX < width.toFloat()) {
-            canvas.drawRect(anchorX, anchorY - outerBgRadius, width.toFloat(), anchorY + outerBgRadius, arcBgPaint)
-        } else if (side == EdgeSide.LEFT && anchorX > 0f) {
-            canvas.drawRect(0f, anchorY - outerBgRadius, anchorX, anchorY + outerBgRadius, arcBgPaint)
+        arcFillPath.reset()
+        arcBorderPath.reset()
+        if (side == EdgeSide.RIGHT) {
+            val rightEdge = width.toFloat()
+            arcBorderPath.moveTo(rightEdge, anchorY - outerBgRadius)
+            if (anchorX < rightEdge) {
+                arcBorderPath.lineTo(anchorX, anchorY - outerBgRadius)
+            }
+            arcBorderPath.arcTo(arcRect, 270f, -180f, false)
+            if (anchorX < rightEdge) {
+                arcBorderPath.lineTo(rightEdge, anchorY + outerBgRadius)
+            }
+            arcFillPath.set(arcBorderPath)
+            arcFillPath.close()
+        } else {
+            arcBorderPath.moveTo(0f, anchorY - outerBgRadius)
+            if (anchorX > 0f) {
+                arcBorderPath.lineTo(anchorX, anchorY - outerBgRadius)
+            }
+            arcBorderPath.arcTo(arcRect, -90f, 180f, false)
+            if (anchorX > 0f) {
+                arcBorderPath.lineTo(0f, anchorY + outerBgRadius)
+            }
+            arcFillPath.set(arcBorderPath)
+            arcFillPath.close()
         }
-        val sweepStart = if (side == EdgeSide.RIGHT) 90f else -90f
-        canvas.drawArc(arcRect, sweepStart, 180f, true, arcBgPaint)
-        canvas.drawArc(arcRect, sweepStart, 180f, false, arcBorderPaint)
+        canvas.drawPath(arcFillPath, arcBgPaint)
+        canvas.drawPath(arcBorderPath, arcBorderPaint)
 
-        // Draw nodes
+        // Draw clean app icons directly on the arc without redundant overlapping circular halos
         allNodes.forEachIndexed { idx, node ->
             val selected = idx == hoveredIndex
-            val drawRadius = if (selected) node.radius * 1.14f else node.radius
-            canvas.drawCircle(node.cx, node.cy, drawRadius, if (selected) highlightPaint else nodeBgPaint)
+            val drawRadius = if (selected) node.iconHalfPx * 1.24f else node.iconHalfPx * 1.08f
             if (selected) {
+                canvas.drawCircle(node.cx, node.cy, drawRadius, highlightPaint)
                 canvas.drawCircle(node.cx, node.cy, drawRadius, highlightStrokePaint)
             } else if (node.isRecentPetal) {
                 canvas.drawCircle(node.cx, node.cy, drawRadius, recentPetalBorderPaint)

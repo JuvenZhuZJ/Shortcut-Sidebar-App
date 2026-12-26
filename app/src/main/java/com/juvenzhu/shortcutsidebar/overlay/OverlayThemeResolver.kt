@@ -38,11 +38,11 @@ object OverlayThemeResolver {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val bgBase = ContextCompat.getColor(
                         context,
-                        if (isDark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_50
+                        if (isDark) android.R.color.system_accent1_900 else android.R.color.system_accent1_50
                     )
                     val cardBase = ContextCompat.getColor(
                         context,
-                        if (isDark) android.R.color.system_neutral2_800 else android.R.color.system_neutral2_100
+                        if (isDark) android.R.color.system_accent2_800 else android.R.color.system_accent2_100
                     )
                     val accent = ContextCompat.getColor(
                         context,
@@ -50,7 +50,7 @@ object OverlayThemeResolver {
                     )
                     val text = if (isDark) Color.parseColor("#ECEFF4") else Color.parseColor("#1A1C1E")
                     val secondary = ColorUtils.setAlphaComponent(text, 175)
-                    val border = ColorUtils.setAlphaComponent(accent, ((if (isDark) 75 else 65) * borderAlphaScale).toInt())
+                    val border = ColorUtils.setAlphaComponent(accent, ((if (isDark) 95 else 85) * borderAlphaScale).toInt())
                     OverlayPalette(
                         panelBackground = ColorUtils.setAlphaComponent(bgBase, alpha),
                         cardBackground = ColorUtils.setAlphaComponent(cardBase, cardAlpha),

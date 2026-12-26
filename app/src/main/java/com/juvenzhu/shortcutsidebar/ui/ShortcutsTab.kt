@@ -442,7 +442,7 @@ fun ShortcutsTab(
             }
             val effectivePreviewLayout = previewLayoutOverride ?: layoutEdge.layoutStyle
             val layoutHint = when (effectivePreviewLayout) {
-                SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 4)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+                SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 6)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
                 SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
                 SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
             }
@@ -454,30 +454,13 @@ fun ShortcutsTab(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val modeLabels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
-                        SidebarLayoutStyle.entries.forEachIndexed { idx, mode ->
-                            SegmentedButton(
-                                selected = effectivePreviewLayout == mode,
-                                onClick = { previewLayoutOverride = mode },
-                                shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
-                            ) {
-                                Text(modeLabels[idx], maxLines = 1)
-                            }
-                        }
-                    }
-                    Text(
-                        "$layoutHint · Long-press & drag any icon to reorder",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AssistChip(
                             onClick = { showAppPicker = true },
-                            label = { Text("Add App") },
+                            label = { Text("Add Apps") },
                             leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
                         )
                         AssistChip(
@@ -499,6 +482,23 @@ fun ShortcutsTab(
                             leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
                         )
                     }
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modeLabels = listOf("Grid Panel", "Slim Dock", "Radial Pie")
+                        SidebarLayoutStyle.entries.forEachIndexed { idx, mode ->
+                            SegmentedButton(
+                                selected = effectivePreviewLayout == mode,
+                                onClick = { previewLayoutOverride = mode },
+                                shape = SegmentedButtonDefaults.itemShape(idx, SidebarLayoutStyle.entries.size)
+                            ) {
+                                Text(modeLabels[idx], maxLines = 1)
+                            }
+                        }
+                    }
+                    Text(
+                        "$layoutHint · Long-press & drag any icon to reorder",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 
@@ -524,7 +524,7 @@ fun ShortcutsTab(
                         items = activeSet.items,
                         layoutStyle = effectivePreviewLayout,
                         side = layoutEdge.side,
-                        gridColumns = layoutEdge.gridColumns.coerceIn(2, 4),
+                        gridColumns = layoutEdge.gridColumns.coerceIn(2, 6),
                         onReorder = { from, to ->
                             updateActiveSet { set ->
                                 if (from !in set.items.indices || to !in set.items.indices || from == to) {
@@ -595,18 +595,41 @@ fun ShortcutsTab(
         )
     }
 
-    // Tall Dialog: Add Single App
+    // Tall Dialog: Multi-Select Add / Remove Apps
     if (showAppPicker) {
-        AppPickerDialog(
+        val existingAppPackages = activeSet.items
+            .filterIsInstance<ShortcutItem.AppShortcut>()
+            .map { it.packageName }
+        MultiAppPickerDialog(
+            title = "Select Apps · ${activeSet.name}",
+            subtitle = "Check or uncheck multiple apps at once. Your existing order, folders, and toggles are preserved.",
             apps = allApps,
+            initialSelectedPackages = existingAppPackages,
             onDismiss = { showAppPicker = false },
-            onSelect = { app ->
-                val newItem = ShortcutItem.AppShortcut(
-                    id = UUID.randomUUID().toString(),
-                    packageName = app.packageName,
-                    label = app.label
-                )
-                updateActiveSet { it.copy(items = it.items + newItem) }
+            onSave = { selectedPkgs ->
+                val selectedSet = selectedPkgs.toSet()
+                updateActiveSet { set ->
+                    // Keep all non-app items and still-selected apps in their existing order
+                    val kept = set.items.filter { item ->
+                        item !is ShortcutItem.AppShortcut || item.packageName in selectedSet
+                    }
+                    val alreadyPresent = kept
+                        .filterIsInstance<ShortcutItem.AppShortcut>()
+                        .map { it.packageName }
+                        .toSet()
+                    val newlyAdded = selectedPkgs
+                        .filter { it !in alreadyPresent }
+                        .mapNotNull { pkg ->
+                            allApps.firstOrNull { it.packageName == pkg }?.let { app ->
+                                ShortcutItem.AppShortcut(
+                                    id = UUID.randomUUID().toString(),
+                                    packageName = app.packageName,
+                                    label = app.label
+                                )
+                            }
+                        }
+                    set.copy(items = kept + newlyAdded)
+                }
                 showAppPicker = false
             }
         )
@@ -636,14 +659,17 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add Quick Toggle (with colored icons)
+    // Dialog: Add Quick Toggle (scrollable list with redesigned vector icons)
     if (showToggleDialog) {
         AlertDialog(
             onDismissRequest = { showToggleDialog = false },
             title = { Text("Add Quick Toggle") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    QuickToggleType.entries.forEach { toggle ->
+                LazyColumn(
+                    modifier = Modifier.height(380.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(QuickToggleType.entries) { toggle ->
                         val previewItem = ShortcutItem.QuickToggleShortcut(id = "prev_${toggle.name}", toggleType = toggle)
                         Row(
                             modifier = Modifier
@@ -660,7 +686,7 @@ fun ShortcutsTab(
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ShortcutItemIcon(item = previewItem, size = 34.dp)
+                            ShortcutItemIcon(item = previewItem, size = 36.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(toggle.displayName, fontWeight = FontWeight.Medium)
                         }
@@ -673,39 +699,43 @@ fun ShortcutsTab(
         )
     }
 
-    // Dialog: Add System Action (with colored icons)
+    // Dialog: Add System Action (scrollable list with redesigned vector icons)
     if (showSystemDialog) {
         AlertDialog(
             onDismissRequest = { showSystemDialog = false },
             title = { Text("Add System Action") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         "Uses optional Accessibility Actions (screen reading is disabled).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(4.dp))
-                    SystemActionType.entries.forEach { action ->
-                        val previewItem = ShortcutItem.SystemActionShortcut(id = "prev_${action.name}", actionType = action)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    val item = ShortcutItem.SystemActionShortcut(
-                                        id = UUID.randomUUID().toString(),
-                                        actionType = action
-                                    )
-                                    updateActiveSet { it.copy(items = it.items + item) }
-                                    showSystemDialog = false
-                                }
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ShortcutItemIcon(item = previewItem, size = 34.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(action.displayName, fontWeight = FontWeight.Medium)
+                    LazyColumn(
+                        modifier = Modifier.height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(SystemActionType.entries) { action ->
+                            val previewItem = ShortcutItem.SystemActionShortcut(id = "prev_${action.name}", actionType = action)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val item = ShortcutItem.SystemActionShortcut(
+                                            id = UUID.randomUUID().toString(),
+                                            actionType = action
+                                        )
+                                        updateActiveSet { it.copy(items = it.items + item) }
+                                        showSystemDialog = false
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ShortcutItemIcon(item = previewItem, size = 36.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(action.displayName, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -1269,7 +1299,7 @@ private fun PanelLayoutShortcutEditor(
     ) {
         when (layoutStyle) {
             SidebarLayoutStyle.GRID_PANEL -> {
-                val cols = gridColumns.coerceIn(2, 4)
+                val cols = gridColumns.coerceIn(2, 6)
                 val rows = items.chunked(cols)
                 Column(
                     modifier = Modifier
@@ -1404,16 +1434,6 @@ private fun PanelLayoutShortcutEditor(
                         val radiusPx = (minOf(widthPx * 0.62f, heightPx * 0.44f)).coerceAtLeast(nodeSizePx * 1.4f)
                         val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
                         val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
-
-                        // Subtle edge indicator label
-                        Text(
-                            text = if (side == EdgeSide.RIGHT) "Edge →" else "← Edge",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(
-                                if (side == EdgeSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
-                            )
-                        )
 
                         innerArcItems.forEachIndexed { idx, item ->
                             val frac = if (innerArcItems.size == 1) 0.5 else idx.toDouble() / (innerArcItems.size - 1).toDouble()
@@ -1550,13 +1570,17 @@ private fun ShortcutDraggableTile(
             .clickable(enabled = item is ShortcutItem.FolderShortcut) { onClick() }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = if (showLabel) 10.dp else 8.dp),
+            modifier = if (circular) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = if (showLabel) 10.dp else 8.dp)
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            ShortcutItemIcon(item = item, size = if (circular) 36.dp else 40.dp)
+            ShortcutItemIcon(item = item, size = if (circular) 38.dp else 40.dp)
             if (showLabel) {
                 Spacer(Modifier.height(4.dp))
                 Text(

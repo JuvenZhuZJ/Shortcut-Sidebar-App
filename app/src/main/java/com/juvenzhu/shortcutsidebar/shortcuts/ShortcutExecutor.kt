@@ -79,6 +79,54 @@ object ShortcutExecutor {
                     audio.adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
                 }
             }
+            QuickToggleType.DO_NOT_DISTURB -> {
+                openSettingsSafe(context, Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            }
+            QuickToggleType.AUTO_ROTATE -> {
+                openSettingsSafe(context, Settings.ACTION_DISPLAY_SETTINGS)
+            }
+            QuickToggleType.AIRPLANE_MODE -> {
+                openSettingsSafe(context, Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            QuickToggleType.LOCATION -> {
+                openSettingsSafe(context, Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            }
+            QuickToggleType.NFC -> {
+                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Settings.Panel.ACTION_NFC
+                } else {
+                    Settings.ACTION_NFC_SETTINGS
+                }
+                openSettingsSafe(context, action, Settings.ACTION_NFC_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            QuickToggleType.HOTSPOT -> {
+                openSettingsSafe(context, "android.settings.TETHER_SETTINGS", Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            QuickToggleType.DISPLAY_BRIGHTNESS -> {
+                openSettingsSafe(context, Settings.ACTION_DISPLAY_SETTINGS)
+            }
+            QuickToggleType.BATTERY_SAVER -> {
+                openSettingsSafe(context, Settings.ACTION_BATTERY_SAVER_SETTINGS, Settings.ACTION_SETTINGS)
+            }
+            QuickToggleType.CAMERA -> {
+                val intent = Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "No camera app found", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun openSettingsSafe(context: Context, vararg actions: String) {
+        for (action in actions) {
+            val ok = runCatching {
+                context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (ok) return
+        }
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

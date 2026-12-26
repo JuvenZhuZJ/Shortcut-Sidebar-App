@@ -43,8 +43,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +77,7 @@ import com.juvenzhu.shortcutsidebar.overlay.OverlayThemeResolver
 import com.juvenzhu.shortcutsidebar.overlay.RadialMenuView
 import com.juvenzhu.shortcutsidebar.overlay.SidebarPanelFactory
 import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppsProvider
+import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -114,6 +116,14 @@ fun StyleAndPrivacyTab(
     }
     var showSaveThemeDialog by remember { mutableStateOf(false) }
     var livePreview by remember { mutableStateOf<LivePreviewState?>(null) }
+    var previewAutoHideToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(previewAutoHideToken) {
+        if (previewAutoHideToken > 0) {
+            delay(1800L)
+            livePreview = null
+        }
+    }
 
     val layoutStyle = settings.styleFor(selectedLayout)
     val palette = remember(layoutStyle) {
@@ -124,6 +134,18 @@ fun StyleAndPrivacyTab(
         onUpdateSettings { current ->
             current.withStyle(selectedLayout, transform(current.styleFor(selectedLayout)))
         }
+    }
+
+    fun updateStyleWithPreview(transform: (LayoutStyleConfig) -> LayoutStyleConfig) {
+        val next = transform(layoutStyle)
+        updateStyle(transform)
+        livePreview = LivePreviewState(
+            layout = selectedLayout,
+            style = next,
+            dimScreen = false,
+            dimAmount = 0f
+        )
+        previewAutoHideToken++
     }
 
     // Even number (8) of curated trendy presets
@@ -237,7 +259,7 @@ fun StyleAndPrivacyTab(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .clickable { updateStyle { it.copy(visualTheme = mode) } }
+                            .clickable { updateStyleWithPreview { it.copy(visualTheme = mode) } }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -271,7 +293,7 @@ fun StyleAndPrivacyTab(
                                     accent = preset.accent,
                                     selected = isMatch,
                                     onClick = {
-                                        updateStyle {
+                                        updateStyleWithPreview {
                                             it.copy(
                                                 visualTheme = VisualThemeMode.CUSTOM,
                                                 customBgColorArgb = preset.bg,
@@ -315,7 +337,7 @@ fun StyleAndPrivacyTab(
                                             }
                                         },
                                         onClick = {
-                                            updateStyle {
+                                            updateStyleWithPreview {
                                                 it.copy(
                                                     visualTheme = VisualThemeMode.CUSTOM,
                                                     customBgColorArgb = saved.bgColorArgb,
@@ -342,7 +364,7 @@ fun StyleAndPrivacyTab(
                     swatches = bgSwatches,
                     selectedHex = layoutStyle.customBgColorArgb,
                     onSelect = { hex ->
-                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customBgColorArgb = hex) }
+                        updateStyleWithPreview { it.copy(visualTheme = VisualThemeMode.CUSTOM, customBgColorArgb = hex) }
                     }
                 )
 
@@ -351,7 +373,7 @@ fun StyleAndPrivacyTab(
                     swatches = cardSwatches,
                     selectedHex = layoutStyle.customCardColorArgb,
                     onSelect = { hex ->
-                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex) }
+                        updateStyleWithPreview { it.copy(visualTheme = VisualThemeMode.CUSTOM, customCardColorArgb = hex) }
                     }
                 )
 
@@ -360,7 +382,7 @@ fun StyleAndPrivacyTab(
                     swatches = accentSwatches,
                     selectedHex = layoutStyle.customAccentColorArgb,
                     onSelect = { hex ->
-                        updateStyle { it.copy(visualTheme = VisualThemeMode.CUSTOM, customAccentColorArgb = hex) }
+                        updateStyleWithPreview { it.copy(visualTheme = VisualThemeMode.CUSTOM, customAccentColorArgb = hex) }
                     }
                 )
 

@@ -930,10 +930,10 @@ private fun EdgesTab(
                     Spacer(Modifier.height(4.dp))
                     Text("Grid Columns: ${edge.gridColumns}", style = MaterialTheme.typography.labelMedium)
                     Slider(
-                        value = edge.gridColumns.toFloat(),
-                        onValueChange = { onUpdateEdge(edge.copy(gridColumns = it.roundToInt().coerceIn(2, 4))) },
-                        valueRange = 2f..4f,
-                        steps = 1
+                        value = edge.gridColumns.coerceIn(2, 6).toFloat(),
+                        onValueChange = { onUpdateEdge(edge.copy(gridColumns = it.roundToInt().coerceIn(2, 6))) },
+                        valueRange = 2f..6f,
+                        steps = 3
                     )
                 }
 
