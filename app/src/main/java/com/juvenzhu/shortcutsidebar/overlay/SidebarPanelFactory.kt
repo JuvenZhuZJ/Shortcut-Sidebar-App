@@ -1,9 +1,7 @@
 package com.juvenzhu.shortcutsidebar.overlay
 
 import android.annotation.SuppressLint
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -20,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
-import com.juvenzhu.shortcutsidebar.MainActivity
 import com.juvenzhu.shortcutsidebar.data.EdgeConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
@@ -128,26 +125,6 @@ object SidebarPanelFactory {
             )
         }
 
-        fun openAppSettings() {
-            onDismiss()
-            val intent = Intent(context, MainActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-            }
-            val pi = PendingIntent.getActivity(
-                context,
-                1002,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            runCatching { pi.send() }.onFailure {
-                runCatching { context.startActivity(intent) }
-            }
-        }
-
         fun makeCell(
             item: ShortcutItem,
             showLabel: Boolean,
@@ -207,7 +184,7 @@ object SidebarPanelFactory {
                 val header = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(4), 0, 0, dp(6))
+                    setPadding(dp(4), 0, dp(4), dp(6))
                 }
                 header.addView(TextView(context).apply {
                     text = if (isAutoScenario) "$setName · Auto" else setName
@@ -217,23 +194,6 @@ object SidebarPanelFactory {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                header.addView(TextView(context).apply {
-                    text = "⚙"
-                    setTextColor(palette.accentColor)
-                    textSize = 18f
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(36))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(10).toFloat()
-                        setColor(ColorUtils.setAlphaComponent(palette.cardBackground, 140))
-                    }
-                    setOnClickListener {
-                        if (hapticFeedback) {
-                            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                        openAppSettings()
-                    }
                 })
                 contentHolder.addView(header)
             }
@@ -259,7 +219,7 @@ object SidebarPanelFactory {
 
             if (displayItems.isEmpty()) {
                 scrollInner.addView(TextView(context).apply {
-                    text = if (folderTitle != null) "Empty folder" else "No shortcuts yet.\nTap ⚙ to configure."
+                    text = if (folderTitle != null) "Empty folder" else "No shortcuts yet.\nOpen Shortcut Sidebar to add apps."
                     setTextColor(palette.secondaryTextColor)
                     textSize = 12f
                     gravity = Gravity.CENTER
@@ -335,19 +295,17 @@ object SidebarPanelFactory {
             clampCardVertically(actualRootH, actualCardH)
         }
 
+        card.alpha = 1f
         if (animateEntry) {
             val startOffset = (if (edge.side == EdgeSide.RIGHT) 64f else -64f) * density
             card.translationX = startOffset
-            card.alpha = 0f
             card.animate()
                 .translationX(0f)
-                .alpha(1f)
                 .setDuration(150L)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         } else {
             card.translationX = 0f
-            card.alpha = 1f
         }
 
         val loc = IntArray(2)

@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "0.8.4-prototype",
+  "versionCode": 18,
+  "versionName": "0.8.5-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "ecb5b33e028c3404b55c5e7697f046c9dc7774735a65471e30e9b528aa8e24dd",
-  "releaseNotes": "• Fixed live Style preview dimming the settings screen while adjusting Opacity, Radial Arc Size, Corner Roundness, or Icon Size (screen dimming now only previews when dragging the Screen Dim Strength slider)\n• Fixed Grid Panel and Slim Dock appearing translucent at 100% opacity during live slider previews (disabled the 150ms fade-in animation from alpha 0 on live preview updates)\n• Raised the live preview anchor higher on screen (28% height) so it stays clear of the sliders at the bottom while dragging"
+  "sha256": "e30f15124fe6da5c5a70d7f581469210c75dba3afa4c9afca8b7d6d7e13db404",
+  "releaseNotes": "• Guaranteed true 100% opacity: snapped alpha and tile backgrounds to exact 255 at 100%, set explicit window alpha = 1.0, and removed alpha fade-in on panel entry\n• Added a Custom Color Picker (Hue, Saturation, Brightness sliders + Hex code input) to every color setting in Style (Background, Tile Surface / Icon Node, and Accent / Handle)\n• Removed the gear (⚙) settings icon from the Grid Side Panel header\n• Shortcuts tab now displays your apps in the exact layout of your active panel mode (N-column Grid with Right/Left edge alignment, Slim Floating Dock, or curved Radial Pie Arc) with 2D long-press & drag-and-drop reordering"
 }

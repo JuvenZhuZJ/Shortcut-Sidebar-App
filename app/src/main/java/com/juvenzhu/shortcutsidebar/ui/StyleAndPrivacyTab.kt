@@ -50,9 +50,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.graphics.Color as AndroidColor
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -714,14 +716,30 @@ private fun ColorSwatchRow(
     selectedHex: Long,
     onSelect: (Long) -> Unit
 ) {
+    var showCustomPicker by remember { mutableStateOf(false) }
+    val normalizedSelected = (selectedHex and 0x00FFFFFFL) or 0xFF000000L
+    val isCustomActive = swatches.none { ((it and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            TextButton(
+                onClick = { showCustomPicker = true },
+                modifier = Modifier.height(30.dp)
+            ) {
+                Text("Custom", style = MaterialTheme.typography.labelMedium)
+            }
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             swatches.forEach { hex ->
-                val isChosen = selectedHex == hex
+                val isChosen = ((hex and 0x00FFFFFFL) or 0xFF000000L) == normalizedSelected
                 Box(
                     modifier = Modifier
                         .size(34.dp)
@@ -735,8 +753,200 @@ private fun ColorSwatchRow(
                         .clickable { onSelect(hex) }
                 )
             }
+
+            // Custom Color swatch button
+            val rainbowBrush = Brush.sweepGradient(
+                listOf(
+                    Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red
+                )
+            )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (isCustomActive) {
+                            Modifier.background(Color(normalizedSelected))
+                        } else {
+                            Modifier.background(rainbowBrush)
+                        }
+                    )
+                    .border(
+                        width = if (isCustomActive) 3.dp else 1.dp,
+                        color = if (isCustomActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                        shape = CircleShape
+                    )
+                    .clickable { showCustomPicker = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Customize $title",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(2.dp)
+                )
+            }
         }
     }
+
+    if (showCustomPicker) {
+        CustomColorPickerDialog(
+            title = "Customize $title",
+            initialColorArgb = normalizedSelected,
+            onDismiss = { showCustomPicker = false },
+            onConfirm = { pickedArgb ->
+                onSelect(pickedArgb)
+                showCustomPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CustomColorPickerDialog(
+    title: String,
+    initialColorArgb: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit
+) {
+    val initialHsv = remember(initialColorArgb) {
+        FloatArray(3).also { hsv ->
+            AndroidColor.colorToHSV(initialColorArgb.toInt(), hsv)
+        }
+    }
+    var hue by remember(initialColorArgb) { mutableStateOf(initialHsv[0]) }
+    var saturation by remember(initialColorArgb) { mutableStateOf(initialHsv[1]) }
+    var value by remember(initialColorArgb) { mutableStateOf(initialHsv[2]) }
+
+    val currentColorInt = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
+    val currentArgbLong = (currentColorInt.toLong() and 0x00FFFFFFL) or 0xFF000000L
+    val formattedHex = String.format("#%06X", currentColorInt and 0xFFFFFF)
+
+    var hexInput by remember(initialColorArgb) { mutableStateOf(formattedHex) }
+
+    fun syncHexFromHsv() {
+        val c = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
+        hexInput = String.format("#%06X", c and 0xFFFFFF)
+    }
+
+    val hueGradient = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFFFF0000),
+                Color(0xFFFFFF00),
+                Color(0xFF00FF00),
+                Color(0xFF00FFFF),
+                Color(0xFF0000FF),
+                Color(0xFFFF00FF),
+                Color(0xFFFF0000)
+            )
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Live color preview bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(currentArgbLong))
+                            .border(1.dp, Color.Gray.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = { raw ->
+                            val cleaned = raw.trim().uppercase()
+                            hexInput = cleaned
+                            val hexDigits = cleaned.removePrefix("#")
+                            if (hexDigits.length == 6 && hexDigits.all { it in '0'..'9' || it in 'A'..'F' }) {
+                                runCatching {
+                                    val parsed = AndroidColor.parseColor("#$hexDigits")
+                                    val hsv = FloatArray(3)
+                                    AndroidColor.colorToHSV(parsed, hsv)
+                                    hue = hsv[0]
+                                    saturation = hsv[1]
+                                    value = hsv[2]
+                                }
+                            }
+                        },
+                        label = { Text("Hex Color") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Hue slider with rainbow bar
+                Column {
+                    Text("Hue (${hue.roundToInt()}°)", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(hueGradient)
+                    )
+                    Slider(
+                        value = hue,
+                        onValueChange = {
+                            hue = it
+                            syncHexFromHsv()
+                        },
+                        valueRange = 0f..360f
+                    )
+                }
+
+                // Saturation slider
+                Column {
+                    Text("Saturation (${(saturation * 100).roundToInt()}%)", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = saturation,
+                        onValueChange = {
+                            saturation = it
+                            syncHexFromHsv()
+                        },
+                        valueRange = 0f..1f
+                    )
+                }
+
+                // Brightness slider
+                Column {
+                    Text("Brightness (${(value * 100).roundToInt()}%)", style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = value,
+                        onValueChange = {
+                            value = it
+                            syncHexFromHsv()
+                        },
+                        valueRange = 0f..1f
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            FilledTonalButton(onClick = { onConfirm(currentArgbLong) }) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable

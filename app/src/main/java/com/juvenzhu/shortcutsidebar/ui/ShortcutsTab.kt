@@ -1,10 +1,14 @@
 package com.juvenzhu.shortcutsidebar.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,17 +19,20 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
@@ -65,25 +72,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
+import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.QuickToggleType
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.ShortcutSet
+import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
 import com.juvenzhu.shortcutsidebar.data.SidebarSettings
 import com.juvenzhu.shortcutsidebar.data.SystemActionType
 import com.juvenzhu.shortcutsidebar.overlay.ShortcutIconFactory
@@ -93,7 +109,9 @@ import com.juvenzhu.shortcutsidebar.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -411,12 +429,29 @@ fun ShortcutsTab(
             }
         } else {
             // ADD ITEMS TO ACTIVE SET
+            val layoutEdge = when {
+                settings.rightEdge.enabled && settings.rightEdge.assignedSetId == activeSet.id -> settings.rightEdge
+                settings.leftEdge.enabled && settings.leftEdge.assignedSetId == activeSet.id -> settings.leftEdge
+                settings.rightEdge.enabled -> settings.rightEdge
+                else -> settings.leftEdge
+            }
+            val layoutHint = when (layoutEdge.layoutStyle) {
+                SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 4)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+                SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+                SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+            }
+
             item(key = "add_items_bar") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Items in \"${activeSet.name}\" (drag ☰ to reorder)",
+                        "Items in \"${activeSet.name}\"",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "$layoutHint · Long-press & drag any icon to reorder",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -449,7 +484,7 @@ fun ShortcutsTab(
                 }
             }
 
-            // ITEMS LIST WITH DRAG-AND-DROP REORDERING & REAL ICONS
+            // WYSIWYG PANEL-MATCHED DRAG-AND-DROP LAYOUT EDITOR
             if (activeSet.items.isEmpty()) {
                 item(key = "empty_items") {
                     Box(
@@ -460,130 +495,40 @@ fun ShortcutsTab(
                     ) {
                         Text(
                             "No shortcuts in \"${activeSet.name}\" yet.\nUse the buttons above to add apps, toggles, or actions.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
             } else {
-                itemsIndexed(activeSet.items, key = { _, item -> item.id }) { index, item ->
-                val isDragging = draggingIndex == index
-                Card(
-                    shape = RoundedCornerShape(14.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 8.dp else 1.dp),
-                    modifier = Modifier
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragging) dragOffsetY else 0f
-                            scaleX = if (isDragging) 1.02f else 1f
-                            scaleY = if (isDragging) 1.02f else 1f
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = item is ShortcutItem.FolderShortcut) {
-                                if (item is ShortcutItem.FolderShortcut) {
-                                    editingFolder = item
-                                    showFolderDialog = true
+                item(key = "panel_layout_editor_${activeSet.id}_${layoutEdge.layoutStyle}") {
+                    PanelLayoutShortcutEditor(
+                        items = activeSet.items,
+                        layoutStyle = layoutEdge.layoutStyle,
+                        side = layoutEdge.side,
+                        gridColumns = layoutEdge.gridColumns.coerceIn(2, 4),
+                        onReorder = { from, to ->
+                            updateActiveSet { set ->
+                                if (from !in set.items.indices || to !in set.items.indices || from == to) {
+                                    set
+                                } else {
+                                    val mutable = set.items.toMutableList()
+                                    val moved = mutable.removeAt(from)
+                                    mutable.add(to, moved)
+                                    set.copy(items = mutable)
                                 }
                             }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Drag handle (smooth drag-and-drop without up/down arrows)
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .pointerInput(item.id) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            val curIdx = latestItems.indexOfFirst { it.id == item.id }
-                                            if (curIdx >= 0) {
-                                                draggingIndex = curIdx
-                                                dragOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggingIndex = -1
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingIndex = -1
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            if (draggingIndex < 0) return@detectDragGestures
-                                            dragOffsetY += dragAmount.y
-                                            val curList = latestItems
-                                            if (dragOffsetY > itemHeightPx * 0.65f && draggingIndex < curList.lastIndex) {
-                                                val from = draggingIndex
-                                                val to = from + 1
-                                                val mutable = curList.toMutableList()
-                                                val moved = mutable.removeAt(from)
-                                                mutable.add(to, moved)
-                                                draggingIndex = to
-                                                dragOffsetY -= itemHeightPx
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                updateActiveSet { it.copy(items = mutable) }
-                                            } else if (dragOffsetY < -itemHeightPx * 0.65f && draggingIndex > 0) {
-                                                val from = draggingIndex
-                                                val to = from - 1
-                                                val mutable = curList.toMutableList()
-                                                val moved = mutable.removeAt(from)
-                                                mutable.add(to, moved)
-                                                draggingIndex = to
-                                                dragOffsetY += itemHeightPx
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                updateActiveSet { it.copy(items = mutable) }
-                                            }
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.DragHandle,
-                                contentDescription = "Drag to reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        },
+                        onRemove = { item ->
+                            updateActiveSet { s -> s.copy(items = s.items.filterNot { it.id == item.id }) }
+                        },
+                        onEditFolder = { folder ->
+                            editingFolder = folder
+                            showFolderDialog = true
                         }
-                        Spacer(Modifier.width(6.dp))
-                        ShortcutItemIcon(item = item, size = 40.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = item.label,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val subtitle = when (item) {
-                                is ShortcutItem.AppShortcut -> "App"
-                                is ShortcutItem.FolderShortcut -> "Folder · ${item.items.size} apps (tap to edit)"
-                                is ShortcutItem.QuickToggleShortcut -> "Quick Toggle"
-                                is ShortcutItem.SystemActionShortcut -> "System Action · Accessibility"
-                            }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                updateActiveSet { s -> s.copy(items = s.items.filterNot { it.id == item.id }) }
-                            }
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = "Remove")
-                        }
-                    }
+                    )
                 }
             }
-        }
         }
     }
 
@@ -1244,3 +1189,386 @@ private fun FolderEditorDialog(
         }
     }
 }
+
+@Composable
+private fun PanelLayoutShortcutEditor(
+    items: List<ShortcutItem>,
+    layoutStyle: SidebarLayoutStyle,
+    side: EdgeSide,
+    gridColumns: Int,
+    onReorder: (fromIndex: Int, toIndex: Int) -> Unit,
+    onRemove: (ShortcutItem) -> Unit,
+    onEditFolder: (ShortcutItem.FolderShortcut) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestItems by rememberUpdatedState(items)
+    val itemBounds = remember { mutableMapOf<String, Rect>() }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+
+    // Clean up stale bounds whenever items change
+    LaunchedEffect(items) {
+        val validIds = items.map { it.id }.toSet()
+        itemBounds.keys.retainAll(validIds)
+    }
+
+    fun handleDragMove(itemId: String, delta: Offset) {
+        dragOffset += delta
+        val fromIdx = latestItems.indexOfFirst { it.id == itemId }
+        val fromRect = itemBounds[itemId] ?: return
+        if (fromIdx < 0) return
+
+        val draggedCenter = fromRect.center + dragOffset
+        var bestIdx = -1
+        var bestDist = Float.MAX_VALUE
+        latestItems.forEachIndexed { idx, candidate ->
+            if (candidate.id == itemId) return@forEachIndexed
+            val rect = itemBounds[candidate.id] ?: return@forEachIndexed
+            if (rect.contains(draggedCenter)) {
+                val dx = draggedCenter.x - rect.center.x
+                val dy = draggedCenter.y - rect.center.y
+                val d = dx * dx + dy * dy
+                if (d < bestDist) {
+                    bestDist = d
+                    bestIdx = idx
+                }
+            }
+        }
+        if (bestIdx >= 0 && bestIdx != fromIdx) {
+            val targetRect = itemBounds[latestItems[bestIdx].id]
+            if (targetRect != null) {
+                dragOffset += (fromRect.center - targetRect.center)
+            }
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onReorder(fromIdx, bestIdx)
+        }
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        when (layoutStyle) {
+            SidebarLayoutStyle.GRID_PANEL -> {
+                val cols = gridColumns.coerceIn(2, 4)
+                val rows = items.chunked(cols)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = if (side == EdgeSide.RIGHT) Alignment.End else Alignment.Start
+                ) {
+                    rows.forEach { rowItems ->
+                        val displayRow = if (side == EdgeSide.RIGHT) rowItems.reversed() else rowItems
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (side == EdgeSide.RIGHT) {
+                                Arrangement.spacedBy(8.dp, Alignment.End)
+                            } else {
+                                Arrangement.spacedBy(8.dp, Alignment.Start)
+                            }
+                        ) {
+                            // Keep column alignment exact even on partial last row
+                            val missing = cols - displayRow.size
+                            if (side == EdgeSide.RIGHT && missing > 0) {
+                                repeat(missing) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                            displayRow.forEach { item ->
+                                ShortcutDraggableTile(
+                                    item = item,
+                                    isDragging = draggingId == item.id,
+                                    dragOffset = if (draggingId == item.id) dragOffset else Offset.Zero,
+                                    showLabel = true,
+                                    circular = false,
+                                    modifier = Modifier.weight(1f),
+                                    onPositioned = { rect -> itemBounds[item.id] = rect },
+                                    onDragStart = {
+                                        draggingId = item.id
+                                        dragOffset = Offset.Zero
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { delta -> handleDragMove(item.id, delta) },
+                                    onDragEnd = {
+                                        draggingId = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onRemove = { onRemove(item) },
+                                    onClick = {
+                                        if (item is ShortcutItem.FolderShortcut) onEditFolder(item)
+                                    }
+                                )
+                            }
+                            if (side == EdgeSide.LEFT && missing > 0) {
+                                repeat(missing) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SidebarLayoutStyle.SLIM_DOCK -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    contentAlignment = if (side == EdgeSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(22.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items.forEach { item ->
+                            ShortcutDraggableTile(
+                                item = item,
+                                isDragging = draggingId == item.id,
+                                dragOffset = if (draggingId == item.id) dragOffset else Offset.Zero,
+                                showLabel = false,
+                                circular = false,
+                                modifier = Modifier.width(68.dp),
+                                onPositioned = { rect -> itemBounds[item.id] = rect },
+                                onDragStart = {
+                                    draggingId = item.id
+                                    dragOffset = Offset.Zero
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { delta -> handleDragMove(item.id, delta) },
+                                onDragEnd = {
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                },
+                                onRemove = { onRemove(item) },
+                                onClick = {
+                                    if (item is ShortcutItem.FolderShortcut) onEditFolder(item)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            SidebarLayoutStyle.RADIAL_PIE -> {
+                val innerArcItems = items.take(7)
+                val overflowItems = items.drop(7)
+                val density = LocalDensity.current
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(290.dp)
+                    ) {
+                        val widthPx = with(density) { maxWidth.toPx() }
+                        val heightPx = with(density) { maxHeight.toPx() }
+                        val nodeSizeDp = 62.dp
+                        val nodeSizePx = with(density) { nodeSizeDp.toPx() }
+                        val anchorX = if (side == EdgeSide.RIGHT) widthPx else 0f
+                        val anchorY = heightPx / 2f
+                        val radiusPx = (minOf(widthPx * 0.62f, heightPx * 0.44f)).coerceAtLeast(nodeSizePx * 1.4f)
+                        val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
+                        val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
+
+                        // Subtle edge indicator label
+                        Text(
+                            text = if (side == EdgeSide.RIGHT) "Edge →" else "← Edge",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(
+                                if (side == EdgeSide.RIGHT) Alignment.CenterEnd else Alignment.CenterStart
+                            )
+                        )
+
+                        innerArcItems.forEachIndexed { idx, item ->
+                            val frac = if (innerArcItems.size == 1) 0.5 else idx.toDouble() / (innerArcItems.size - 1).toDouble()
+                            val rad = Math.toRadians(startDeg + (endDeg - startDeg) * frac)
+                            val cx = anchorX + (radiusPx * cos(rad)).toFloat()
+                            val cy = anchorY + (radiusPx * sin(rad)).toFloat()
+                            val leftPx = (cx - nodeSizePx / 2f).coerceIn(0f, (widthPx - nodeSizePx).coerceAtLeast(0f))
+                            val topPx = (cy - nodeSizePx / 2f).coerceIn(0f, (heightPx - nodeSizePx).coerceAtLeast(0f))
+
+                            ShortcutDraggableTile(
+                                item = item,
+                                isDragging = draggingId == item.id,
+                                dragOffset = if (draggingId == item.id) dragOffset else Offset.Zero,
+                                showLabel = false,
+                                circular = true,
+                                modifier = Modifier
+                                    .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                                    .size(nodeSizeDp),
+                                onPositioned = { rect -> itemBounds[item.id] = rect },
+                                onDragStart = {
+                                    draggingId = item.id
+                                    dragOffset = Offset.Zero
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { delta -> handleDragMove(item.id, delta) },
+                                onDragEnd = {
+                                    draggingId = null
+                                    dragOffset = Offset.Zero
+                                },
+                                onRemove = { onRemove(item) },
+                                onClick = {
+                                    if (item is ShortcutItem.FolderShortcut) onEditFolder(item)
+                                }
+                            )
+                        }
+                    }
+
+                    if (overflowItems.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text(
+                            "Outer Ring (${overflowItems.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            overflowItems.forEach { item ->
+                                ShortcutDraggableTile(
+                                    item = item,
+                                    isDragging = draggingId == item.id,
+                                    dragOffset = if (draggingId == item.id) dragOffset else Offset.Zero,
+                                    showLabel = false,
+                                    circular = true,
+                                    modifier = Modifier.size(58.dp),
+                                    onPositioned = { rect -> itemBounds[item.id] = rect },
+                                    onDragStart = {
+                                        draggingId = item.id
+                                        dragOffset = Offset.Zero
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { delta -> handleDragMove(item.id, delta) },
+                                    onDragEnd = {
+                                        draggingId = null
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onRemove = { onRemove(item) },
+                                    onClick = {
+                                        if (item is ShortcutItem.FolderShortcut) onEditFolder(item)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutDraggableTile(
+    item: ShortcutItem,
+    isDragging: Boolean,
+    dragOffset: Offset,
+    showLabel: Boolean,
+    circular: Boolean,
+    modifier: Modifier = Modifier,
+    onPositioned: (Rect) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onRemove: () -> Unit,
+    onClick: () -> Unit
+) {
+    val shape = if (circular) CircleShape else RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .zIndex(if (isDragging) 10f else 0f)
+            .onGloballyPositioned { coords ->
+                if (!isDragging) {
+                    onPositioned(coords.boundsInRoot())
+                }
+            }
+            .graphicsLayer {
+                translationX = if (isDragging) dragOffset.x else 0f
+                translationY = if (isDragging) dragOffset.y else 0f
+                scaleX = if (isDragging) 1.08f else 1f
+                scaleY = if (isDragging) 1.08f else 1f
+                shadowElevation = if (isDragging) 12f else 0f
+            }
+            .clip(shape)
+            .background(
+                if (isDragging) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface
+            )
+            .border(
+                width = if (isDragging) 2.dp else 1.dp,
+                color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape
+            )
+            .pointerInput(item.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { onDragStart() },
+                    onDragEnd = { onDragEnd() },
+                    onDragCancel = { onDragEnd() },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        onDrag(amount)
+                    }
+                )
+            }
+            .clickable(enabled = item is ShortcutItem.FolderShortcut) { onClick() }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = if (showLabel) 10.dp else 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            ShortcutItemIcon(item = item, size = if (circular) 36.dp else 40.dp)
+            if (showLabel) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        // Compact remove badge
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f))
+                .clickable { onRemove() },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Remove ${item.label}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+

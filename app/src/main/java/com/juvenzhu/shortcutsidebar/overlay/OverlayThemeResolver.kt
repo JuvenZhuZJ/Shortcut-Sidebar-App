@@ -24,13 +24,14 @@ object OverlayThemeResolver {
     fun resolve(context: Context, style: LayoutStyleConfig): OverlayPalette {
         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val alpha = (style.panelOpacity.coerceIn(0f, 1f) * 255).toInt()
+        val rawOpacity = style.panelOpacity.coerceIn(0f, 1f)
+        val alpha = if (rawOpacity >= 0.99f) 255 else (rawOpacity * 255f).toInt().coerceIn(0, 255)
         val cardAlpha = when {
             alpha == 0 -> 0
             alpha >= 254 -> 255
             else -> (alpha * 0.92f).toInt().coerceIn(24, 255)
         }
-        val borderAlphaScale = style.panelOpacity.coerceIn(0f, 1f)
+        val borderAlphaScale = rawOpacity
 
         return when (style.visualTheme) {
             VisualThemeMode.MATERIAL_YOU -> {
