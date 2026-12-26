@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "0.9.7-prototype",
+  "versionCode": 31,
+  "versionName": "0.9.8-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "bebd2846508987e49ccdce9dbe980ef296985a97d7b173243d81f5143c6edebd",
-  "releaseNotes": "• Made the 'Choose a Set to Edit' card foldable (starts folded so you can switch sets in 1 tap while saving screen space; tap 'Manage' to unfold Rename, Duplicate, Delete, and Auto-Switch Scenarios)\n• Added distinct HL / HR badges to mark which Shortcut Sets are assigned as the Left or Right Edge Hover-Hold Set (both on the set chips and next to the active set heading)\n• Converted 'Hover-Hold Set Switch' on the Edges tab into a compact dropdown menu so it takes up much less vertical space"
+  "sha256": "52177b4536fa29d701ad2242c7fd34d8d0d9dbb4fcd55e7535391024e288fd01",
+  "releaseNotes": "• Replaced the separate top 'Choose a Set to Edit' card with a Title Dropdown Switcher merged directly into the big bold Shortcut Set heading (tap the set name to switch sets or create a new one, tap 'Manage' to unfold Rename, Duplicate, Delete, and Auto-Switch Scenarios)\n• Unified HL / HR Hover-Hold badge colors to match L / R edge badges instead of using a separate highlight color\n• Added a 1-tap 'Dev Options' helper button inside the foldable Permissions card on the Home tab to jump straight to Developer Options for enabling 'Allow screen overlays on Settings'"
 }

@@ -237,104 +237,199 @@ fun ShortcutsTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
     ) {
-        // 1. FOLDABLE SHORTCUT SETS CARD (chips always visible to switch sets; unfold for Rename/Duplicate/Delete & Scenarios)
-        item(key = "shortcut_sets_manager") {
-            var setsCardExpanded by rememberSaveable { mutableStateOf(false) }
+        // UNIFIED ACTIVE SET CARD: Title Dropdown Switcher + Foldable Manage + Editor
+        item(key = "unified_set_editor_${activeSet.id}") {
+            var setDropdownExpanded by remember { mutableStateOf(false) }
+            var manageExpanded by rememberSaveable { mutableStateOf(false) }
+            val activeOnLeft = settings.leftEdge.assignedSetId == activeSet.id
+            val activeOnRight = settings.rightEdge.assignedSetId == activeSet.id
+            val activeOnLeftHover = settings.leftEdge.radialHoverSwitchSetId == activeSet.id
+            val activeOnRightHover = settings.rightEdge.radialHoverSwitchSetId == activeSet.id
+            val activeHasScenario = activeSet.triggerAppPackages.isNotEmpty()
+            val activeCount = if (activeSet.isRecentAppsSet) activeSet.recentAppsCount else activeSet.items.size
+            val layoutHint = when (effectivePreviewLayout) {
+                SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 6)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+                SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+                SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
+            }
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // TITLE DROPDOWN SWITCHER + MANAGE TOGGLE
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { setsCardExpanded = !setsCardExpanded }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Choose a Set to Edit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Box(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { setDropdownExpanded = true }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "SHORTCUT SET · TAP TO SWITCH",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = activeSet.name,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            text = "$activeCount",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Default.ExpandMore,
+                                        contentDescription = "Switch Shortcut Set",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                if (activeOnLeft || activeOnRight || activeOnLeftHover || activeOnRightHover || activeHasScenario) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    ) {
+                                        if (activeOnLeft) EdgeBadgePill("L")
+                                        if (activeOnRight) EdgeBadgePill("R")
+                                        if (activeOnLeftHover) EdgeBadgePill("HL")
+                                        if (activeOnRightHover) EdgeBadgePill("HR")
+                                        if (activeHasScenario) {
+                                            Icon(
+                                                Icons.Default.AutoAwesome,
+                                                contentDescription = "Auto-switch scenario assigned",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = setDropdownExpanded,
+                                onDismissRequest = { setDropdownExpanded = false }
+                            ) {
+                                sets.forEach { set ->
+                                    val isLeft = settings.leftEdge.assignedSetId == set.id
+                                    val isRight = settings.rightEdge.assignedSetId == set.id
+                                    val isLeftHover = settings.leftEdge.radialHoverSwitchSetId == set.id
+                                    val isRightHover = settings.rightEdge.radialHoverSwitchSetId == set.id
+                                    val hasScenario = set.triggerAppPackages.isNotEmpty()
+                                    val countLabel = if (set.isRecentAppsSet) set.recentAppsCount else set.items.size
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${set.name} ($countLabel)",
+                                                    fontWeight = if (set.id == activeSet.id) FontWeight.Bold else FontWeight.Normal
+                                                )
+                                                if (isLeft) EdgeBadgePill("L")
+                                                if (isRight) EdgeBadgePill("R")
+                                                if (isLeftHover) EdgeBadgePill("HL")
+                                                if (isRightHover) EdgeBadgePill("HR")
+                                                if (hasScenario) {
+                                                    Icon(
+                                                        Icons.Default.AutoAwesome,
+                                                        contentDescription = "Scenario",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        leadingIcon = when {
+                                            set.isRecentAppsSet -> {
+                                                { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                            }
+                                            set.id == activeSet.id -> {
+                                                { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                            }
+                                            else -> null
+                                        },
+                                        onClick = {
+                                            selectedSetId = set.id
+                                            setDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("New Shortcut Set", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) },
+                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) },
+                                    onClick = {
+                                        setDropdownExpanded = false
+                                        showNewSetDialog = true
+                                    }
+                                )
+                            }
+                        }
+
+                        // Compact Manage fold/unfold toggle
+                        TextButton(
+                            onClick = { manageExpanded = !manageExpanded },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(if (manageExpanded) "Less" else "Manage")
+                            Icon(
+                                imageVector = if (manageExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (manageExpanded) "Hide set management" else "Show set management",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // FOLDABLE MANAGE SECTION (Rename / Duplicate / Delete + Auto-Switch Scenarios)
+                    AnimatedVisibility(visible = manageExpanded) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 "L / R = Edge · HL / HR = Hover-Hold · ✦ = Scenario",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        Text(
-                            text = if (setsCardExpanded) "Less" else "Manage",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            imageVector = if (setsCardExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (setsCardExpanded) "Collapse set management" else "Expand set management",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    // Set selector chips (always visible even when folded so switching sets is 1 tap)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        sets.forEach { set ->
-                            val isLeft = settings.leftEdge.assignedSetId == set.id
-                            val isRight = settings.rightEdge.assignedSetId == set.id
-                            val isLeftHover = settings.leftEdge.radialHoverSwitchSetId == set.id
-                            val isRightHover = settings.rightEdge.radialHoverSwitchSetId == set.id
-                            val hasScenario = set.triggerAppPackages.isNotEmpty()
-                            val countLabel = if (set.isRecentAppsSet) set.recentAppsCount else set.items.size
-                            FilterChip(
-                                selected = set.id == activeSet.id,
-                                onClick = { selectedSetId = set.id },
-                                label = { Text("${set.name} ($countLabel)") },
-                                leadingIcon = when {
-                                    set.isRecentAppsSet -> {
-                                        { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    }
-                                    set.id == activeSet.id -> {
-                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    }
-                                    else -> null
-                                },
-                                trailingIcon = if (isLeft || isRight || isLeftHover || isRightHover || hasScenario) {
-                                    {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            if (isLeft) EdgeBadgePill("L")
-                                            if (isRight) EdgeBadgePill("R")
-                                            if (isLeftHover) EdgeBadgePill("HL", isHover = true)
-                                            if (isRightHover) EdgeBadgePill("HR", isHover = true)
-                                            if (hasScenario) {
-                                                Icon(
-                                                    Icons.Default.AutoAwesome,
-                                                    contentDescription = "Auto-switch scenario assigned",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else null
-                            )
-                        }
-                        AssistChip(
-                            onClick = { showNewSetDialog = true },
-                            label = { Text("New Set") },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        )
-                    }
-
-                    // Foldable management controls (Rename / Duplicate / Delete + Auto-Switch Scenarios)
-                    AnimatedVisibility(visible = setsCardExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(
                                     onClick = { showRenameSetDialog = true },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -390,12 +485,11 @@ fun ShortcutsTab(
 
                             HorizontalDivider()
 
-                            // Per-App Scenario Auto-Switching
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "Auto-Switch Scenario Apps (${activeSet.triggerAppPackages.size})",
+                                    "Auto-Switch Scenario (${activeSet.triggerAppPackages.size})",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
@@ -432,24 +526,18 @@ fun ShortcutsTab(
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // 2. RECENT APPS DYNAMIC SET CONFIG OR STATIC ITEMS EDITOR
-        if (activeSet.isRecentAppsSet) {
-            item(key = "recent_apps_set_config") {
-                var liveRecents by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
-                LaunchedEffect(activeSet.recentAppsCount, permissions.usageStatsGranted) {
-                    liveRecents = withContext(Dispatchers.IO) {
-                        InstalledAppsProvider.getRecentApps(context, activeSet.recentAppsCount)
-                    }
-                }
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Dynamic Recent Apps Set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    // BODY: RECENT APPS CONFIG OR REGULAR SHORTCUT SET EDITOR
+                    if (activeSet.isRecentAppsSet) {
+                        var liveRecents by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+                        LaunchedEffect(activeSet.recentAppsCount, permissions.usageStatsGranted) {
+                            liveRecents = withContext(Dispatchers.IO) {
+                                InstalledAppsProvider.getRecentApps(context, activeSet.recentAppsCount)
+                            }
+                        }
+                        HorizontalDivider()
                         Text(
-                            "Automatically fills with your most recently used apps. Assign it to Left Edge, Right Edge, Pie Hover-Hold, or any App Scenario just like other Shortcut Sets.",
+                            "Automatically fills with your most recently used apps. Assign it to Left Edge, Right Edge, Hover-Hold, or any App Scenario just like other Shortcut Sets.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -482,84 +570,7 @@ fun ShortcutsTab(
                                 }
                             }
                         }
-                    }
-                }
-            }
-        } else {
-            // ADD ITEMS TO ACTIVE SET
-            val layoutHint = when (effectivePreviewLayout) {
-                SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 6)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
-                SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
-                SidebarLayoutStyle.RADIAL_PIE -> "Radial Pie Menu (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
-            }
-
-            item(key = "active_set_editor_${activeSet.id}") {
-                val activeOnLeft = settings.leftEdge.assignedSetId == activeSet.id
-                val activeOnRight = settings.rightEdge.assignedSetId == activeSet.id
-                val activeOnLeftHover = settings.leftEdge.radialHoverSwitchSetId == activeSet.id
-                val activeOnRightHover = settings.rightEdge.radialHoverSwitchSetId == activeSet.id
-                val activeHasScenario = activeSet.triggerAppPackages.isNotEmpty()
-
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Prominent active Shortcut Set heading
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "EDITING SHORTCUT SET",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = activeSet.name,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
-                                ) {
-                                    Text(
-                                        text = "${activeSet.items.size}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                                if (activeOnLeft) EdgeBadgePill("L")
-                                if (activeOnRight) EdgeBadgePill("R")
-                                if (activeOnLeftHover) EdgeBadgePill("HL", isHover = true)
-                                if (activeOnRightHover) EdgeBadgePill("HR", isHover = true)
-                                if (activeHasScenario) {
-                                    Icon(
-                                        Icons.Default.AutoAwesome,
-                                        contentDescription = "Auto-switch scenario assigned",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-
+                    } else {
                         // Add items action row grouped directly under the heading
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1052,17 +1063,16 @@ fun ShortcutsTab(
 }
 
 @Composable
-fun EdgeBadgePill(letter: String, isHover: Boolean = false) {
-    val tint = if (isHover) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+fun EdgeBadgePill(letter: String) {
     Surface(
         shape = RoundedCornerShape(4.dp),
-        color = tint.copy(alpha = 0.18f)
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     ) {
         Text(
             text = letter,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = tint,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
         )
     }

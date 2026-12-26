@@ -414,6 +414,43 @@ private fun HomeTab(
                         actionLabel = "Configure",
                         onAction = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
                     )
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Use Sidebar in Settings App (Optional)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                "Android hides overlays in Settings by default. Turn on \"Allow screen overlays on Settings\" in Developer Options.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val opened = runCatching {
+                                    context.startActivity(PermissionHelper.developerOptionsIntent())
+                                }.isSuccess
+                                if (!opened) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Enable Developer Options first: tap Build number 7 times in About phone.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                    runCatching { context.startActivity(PermissionHelper.deviceInfoSettingsIntent()) }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Dev Options")
+                        }
+                    }
                 }
             }
         }
