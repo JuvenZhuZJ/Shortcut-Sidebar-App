@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -44,10 +43,10 @@ class RadialMenuView(
     private val secondaryItems: List<ShortcutItem> = emptyList(),
     private val hoverSwitchDelayMs: Int = 450,
     private val stayOpenOnRelease: Boolean = true,
-    private val palette: OverlayPalette,
-    private val scrimAlpha: Int = 85,
-    private val iconSizeDp: Int,
-    private val radialScale: Float = 1.0f,
+    private var palette: OverlayPalette,
+    private var scrimAlpha: Int = 85,
+    private var iconSizeDp: Int,
+    private var radialScale: Float = 1.0f,
     private val hapticEnabled: Boolean,
     private val onItemSelected: (ShortcutItem) -> Unit,
     private val onDismiss: () -> Unit
@@ -64,7 +63,7 @@ class RadialMenuView(
     )
 
     private val density = resources.displayMetrics.density
-    private val baseIconPx = (iconSizeDp.coerceIn(34, 56) * density).toInt()
+    private var baseIconPx = (iconSizeDp.coerceIn(28, 64) * density).toInt()
     private val hasSecondarySet = !secondarySetName.isNullOrBlank() && secondaryItems.isNotEmpty()
 
     private var showingSecondary = false
@@ -108,15 +107,33 @@ class RadialMenuView(
         strokeWidth = 3.5f * density
         strokeCap = Paint.Cap.ROUND
     }
-    private val labelBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.panelBackground
-        style = Paint.Style.FILL
-    }
-    private val labelTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = palette.textColor
-        textSize = 14f * density
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+
+    /** Updates style properties in-place for zero-flicker live preview while dragging sliders. */
+    fun updateLiveStyle(
+        newPalette: OverlayPalette,
+        newScrimAlpha: Int,
+        newIconSizeDp: Int,
+        newRadialScale: Float
+    ) {
+        palette = newPalette
+        scrimAlpha = newScrimAlpha
+        iconSizeDp = newIconSizeDp
+        radialScale = newRadialScale
+        baseIconPx = (iconSizeDp.coerceIn(28, 64) * density).toInt()
+
+        scrimPaint.color = Color.argb(scrimAlpha.coerceIn(0, 255), 0, 0, 0)
+        arcBgPaint.color = palette.panelBackground
+        arcBorderPaint.color = palette.borderColor
+        nodeBgPaint.color = palette.cardBackground
+        recentPetalBorderPaint.color = ColorUtils.setAlphaComponent(palette.accentColor, 110)
+        highlightPaint.color = ColorUtils.setAlphaComponent(palette.accentColor, 95)
+        highlightStrokePaint.color = palette.accentColor
+        holdProgressPaint.color = palette.accentColor
+
+        if (width > 0 && height > 0) {
+            layoutCurrentNodes(width, height)
+        }
+        invalidate()
     }
 
     private var anchorX = 0f
@@ -227,14 +244,14 @@ class RadialMenuView(
     }
 
     private fun layoutCurrentNodes(w: Int, h: Int) {
-        val scale = radialScale.coerceIn(0.80f, 1.25f)
+        val scale = radialScale.coerceIn(0.70f, 1.40f)
         val hasOuter = outerPetalNodes.isNotEmpty()
 
         // Max allowable total radius so the menu never clips off screen horizontally or vertically
         val safeTop = 64f * density
         val safeBottom = 56f * density
         val maxTotalRadius = min(w * 0.86f, ((h - safeTop - safeBottom) / 2f).coerceAtLeast(110f * density))
-        var nodeR = (baseIconPx * 0.58f).coerceAtLeast(22f * density)
+        var nodeR = (baseIconPx * 0.58f).coerceAtLeast(16f * density)
         var outerNodeR = nodeR * 0.88f
 
         val spanDeg = 144.0
@@ -398,28 +415,6 @@ class RadialMenuView(
                 (node.cy + halfIcon).toInt()
             )
             node.drawable.draw(canvas)
-        }
-
-        // Floating label pill
-        val hovered = allNodes.getOrNull(hoveredIndex)
-        val pillText = when {
-            hovered != null && showingSecondary -> "${secondarySetName}: ${hovered.item.label}"
-            hovered != null && hovered.isRecentPetal -> "Recent · ${hovered.item.label}"
-            hovered != null -> hovered.item.label
-            showingSecondary -> secondarySetName ?: primarySetName
-            else -> null
-        }
-        if (pillText != null) {
-            val textWidth = labelTextPaint.measureText(pillText)
-            val pillW = textWidth + 32f * density
-            val pillH = 36f * density
-            val pillX = (width / 2f).coerceIn(pillW / 2f + 16f * density, width - pillW / 2f - 16f * density)
-            val pillY = (anchorY - outerBgRadius - 24f * density).coerceAtLeast(56f * density)
-            val rect = RectF(pillX - pillW / 2f, pillY - pillH / 2f, pillX + pillW / 2f, pillY + pillH / 2f)
-            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, labelBgPaint)
-            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, arcBorderPaint)
-            val fm = labelTextPaint.fontMetrics
-            canvas.drawText(pillText, pillX, pillY - (fm.ascent + fm.descent) / 2f, labelTextPaint)
         }
     }
 

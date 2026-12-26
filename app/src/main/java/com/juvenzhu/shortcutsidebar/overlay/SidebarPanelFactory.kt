@@ -401,7 +401,7 @@ object SidebarPanelFactory {
     ): View {
         val density = context.resources.displayMetrics.density
         val dp = { v: Int -> (v * density).toInt() }
-        val iconPx = dp(iconSizeDp.coerceIn(34, 58))
+        val iconPx = dp(iconSizeDp.coerceIn(28, 64))
 
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

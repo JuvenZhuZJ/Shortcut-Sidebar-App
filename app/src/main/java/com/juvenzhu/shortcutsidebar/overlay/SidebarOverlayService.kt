@@ -14,13 +14,16 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.juvenzhu.shortcutsidebar.MainActivity
 import com.juvenzhu.shortcutsidebar.R
 import com.juvenzhu.shortcutsidebar.data.EdgeConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeSide
+import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
 import com.juvenzhu.shortcutsidebar.data.SettingsRepository
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
@@ -52,6 +55,9 @@ class SidebarOverlayService : Service() {
     private var activeOverlayLp: WindowManager.LayoutParams? = null
     private var activeRadialView: RadialMenuView? = null
     private var activePanelController: PanelOverlayController? = null
+    private var previewOverlayContainer: FrameLayout? = null
+    private var previewRadialView: RadialMenuView? = null
+    private var previewLayoutStyle: SidebarLayoutStyle? = null
     private var isLandscape = false
 
     override fun onCreate() {
@@ -62,6 +68,7 @@ class SidebarOverlayService : Service() {
 
         startAsForeground()
         isRunning = true
+        activeInstance = this
 
         serviceScope.launch {
             repository.settingsFlow.collectLatest { settings ->
@@ -89,6 +96,7 @@ class SidebarOverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        dismissStylePreview()
         dismissActiveOverlay()
         syncEdgeHandles()
     }
@@ -96,7 +104,11 @@ class SidebarOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         isRunning = false
+        dismissStylePreview()
         dismissActiveOverlay()
         removeAllHandles()
         serviceScope.cancel()
@@ -276,6 +288,7 @@ class SidebarOverlayService : Service() {
     }
 
     private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
+        dismissStylePreview()
         dismissActiveOverlay()
         val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
         val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
@@ -430,6 +443,121 @@ class SidebarOverlayService : Service() {
         activePanelController = null
     }
 
+    private fun showOrUpdatePreview(
+        layout: SidebarLayoutStyle,
+        style: LayoutStyleConfig,
+        dimScreen: Boolean,
+        dimAmount: Float
+    ) {
+        if (!PermissionHelper.hasOverlayPermission(this)) return
+
+        val baseEdge = if (currentSettings.rightEdge.enabled) currentSettings.rightEdge else currentSettings.leftEdge
+        val previewEdge = baseEdge.copy(layoutStyle = layout)
+        val palette = OverlayThemeResolver.resolve(this, style)
+        val scrimAlpha = if (dimScreen) (dimAmount.coerceIn(0f, 1f) * 255f).toInt() else 0
+
+        if (layout == SidebarLayoutStyle.RADIAL_PIE &&
+            previewLayoutStyle == SidebarLayoutStyle.RADIAL_PIE &&
+            previewRadialView != null &&
+            previewOverlayContainer != null
+        ) {
+            previewRadialView?.updateLiveStyle(palette, scrimAlpha, style.iconSizeDp, style.radialScale)
+            return
+        }
+
+        val screenHeightPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.bounds.height()
+        } else {
+            resources.displayMetrics.heightPixels
+        }
+        val anchorYRaw = screenHeightPx * 0.36f
+        val (resolvedSet, _) = currentSettings.resolveShortcutSet(previewEdge, null)
+        val resolvedItems = resolveItemsForSet(resolvedSet)
+
+        val childView: View = if (layout == SidebarLayoutStyle.RADIAL_PIE) {
+            RadialMenuView(
+                context = this,
+                side = previewEdge.side,
+                anchorYRaw = anchorYRaw,
+                anchorToTouchPoint = true,
+                primarySetName = resolvedSet.name,
+                primaryItems = resolvedItems,
+                recentItems = emptyList(),
+                secondarySetName = null,
+                secondaryItems = emptyList(),
+                hoverSwitchDelayMs = previewEdge.radialHoverSwitchDelayMs,
+                stayOpenOnRelease = true,
+                palette = palette,
+                scrimAlpha = scrimAlpha,
+                iconSizeDp = style.iconSizeDp,
+                radialScale = style.radialScale,
+                hapticEnabled = false,
+                onItemSelected = {},
+                onDismiss = {}
+            ).also { previewRadialView = it }
+        } else {
+            previewRadialView = null
+            SidebarPanelFactory.createPanelOverlay(
+                context = this,
+                edge = previewEdge,
+                anchorYRaw = anchorYRaw,
+                items = resolvedItems,
+                setName = resolvedSet.name,
+                isAutoScenario = false,
+                style = style,
+                hapticFeedback = false,
+                palette = palette,
+                scrimAlpha = scrimAlpha,
+                onItemClicked = {},
+                onDismiss = {}
+            ).rootView
+        }
+
+        val container = previewOverlayContainer ?: FrameLayout(this).also { frame ->
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                }
+            }
+            runCatching {
+                windowManager.addView(frame, lp)
+                previewOverlayContainer = frame
+            }
+        }
+
+        container.removeAllViews()
+        container.addView(
+            childView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        previewLayoutStyle = layout
+    }
+
+    private fun dismissStylePreview() {
+        previewOverlayContainer?.let { view ->
+            runCatching { windowManager.removeView(view) }
+        }
+        previewOverlayContainer = null
+        previewRadialView = null
+        previewLayoutStyle = null
+    }
+
     private fun removeAllHandles() {
         handleViews.values.forEach { view ->
             runCatching { windowManager.removeView(view) }
@@ -443,8 +571,30 @@ class SidebarOverlayService : Service() {
         private const val ACTION_STOP = "com.juvenzhu.shortcutsidebar.ACTION_STOP"
 
         @Volatile
+        private var activeInstance: SidebarOverlayService? = null
+
+        @Volatile
         var isRunning: Boolean = false
             private set
+
+        fun showOrUpdateStylePreview(
+            layout: SidebarLayoutStyle,
+            style: LayoutStyleConfig,
+            dimScreen: Boolean,
+            dimAmount: Float
+        ) {
+            val svc = activeInstance ?: return
+            svc.serviceScope.launch {
+                svc.showOrUpdatePreview(layout, style, dimScreen, dimAmount)
+            }
+        }
+
+        fun hideStylePreview() {
+            val svc = activeInstance ?: return
+            svc.serviceScope.launch {
+                svc.dismissStylePreview()
+            }
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, SidebarOverlayService::class.java)

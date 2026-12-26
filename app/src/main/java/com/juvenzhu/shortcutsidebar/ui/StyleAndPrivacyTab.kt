@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,7 @@ import com.juvenzhu.shortcutsidebar.data.SidebarSettings
 import com.juvenzhu.shortcutsidebar.data.VisualThemeMode
 import com.juvenzhu.shortcutsidebar.overlay.OverlayPalette
 import com.juvenzhu.shortcutsidebar.overlay.OverlayThemeResolver
+import com.juvenzhu.shortcutsidebar.overlay.SidebarOverlayService
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -85,8 +87,22 @@ fun StyleAndPrivacyTab(
     onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedLayout by remember { mutableStateOf(SidebarLayoutStyle.GRID_PANEL) }
+    var selectedLayout by remember {
+        mutableStateOf(
+            when {
+                settings.rightEdge.enabled -> settings.rightEdge.layoutStyle
+                settings.leftEdge.enabled -> settings.leftEdge.layoutStyle
+                else -> SidebarLayoutStyle.RADIAL_PIE
+            }
+        )
+    }
     var showSaveThemeDialog by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            SidebarOverlayService.hideStylePreview()
+        }
+    }
 
     val layoutStyle = settings.styleFor(selectedLayout)
     val palette = remember(layoutStyle) {
@@ -146,6 +162,24 @@ fun StyleAndPrivacyTab(
                 }
             }
         }
+
+        val activeEdgesForLayout = buildList {
+            if (settings.leftEdge.enabled && settings.leftEdge.layoutStyle == selectedLayout) add("Left Edge")
+            if (settings.rightEdge.enabled && settings.rightEdge.layoutStyle == selectedLayout) add("Right Edge")
+        }
+        Text(
+            text = if (activeEdgesForLayout.isNotEmpty()) {
+                "Editing ${selectedLayout.displayName} · Active on ${activeEdgesForLayout.joinToString(" & ")}"
+            } else {
+                "Editing ${selectedLayout.displayName} · Not currently assigned to an edge (change in Edges tab)"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (activeEdgesForLayout.isNotEmpty()) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
 
         // Dedicated Live Preview for the Selected Layout
         Card(shape = RoundedCornerShape(18.dp)) {
@@ -333,35 +367,83 @@ fun StyleAndPrivacyTab(
         Card(shape = RoundedCornerShape(18.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Size, Opacity & Dimming", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Hold and drag any slider to preview the real sidebar live on screen",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 StyleSlider(
                     label = "Opacity (${(layoutStyle.panelOpacity * 100).roundToInt()}%)",
                     value = layoutStyle.panelOpacity,
                     range = 0f..1f,
-                    onChange = { v -> updateStyle { it.copy(panelOpacity = if (v < 0.01f) 0f else v) } }
+                    onChange = { v ->
+                        val opacity = if (v < 0.01f) 0f else if (v > 0.99f) 1f else v
+                        val nextStyle = layoutStyle.copy(panelOpacity = opacity)
+                        updateStyle { it.copy(panelOpacity = opacity) }
+                        SidebarOverlayService.showOrUpdateStylePreview(
+                            layout = selectedLayout,
+                            style = nextStyle,
+                            dimScreen = settings.dimScreenOnOpen,
+                            dimAmount = settings.screenDimAmount
+                        )
+                    },
+                    onFinished = { SidebarOverlayService.hideStylePreview() }
                 )
 
                 if (selectedLayout == SidebarLayoutStyle.RADIAL_PIE) {
                     StyleSlider(
                         label = "Radial Arc Size (${(layoutStyle.radialScale * 100).roundToInt()}%)",
                         value = layoutStyle.radialScale,
-                        range = 0.80f..1.25f,
-                        onChange = { v -> updateStyle { it.copy(radialScale = v) } }
+                        range = 0.70f..1.40f,
+                        onChange = { v ->
+                            val nextStyle = layoutStyle.copy(radialScale = v)
+                            updateStyle { it.copy(radialScale = v) }
+                            SidebarOverlayService.showOrUpdateStylePreview(
+                                layout = selectedLayout,
+                                style = nextStyle,
+                                dimScreen = settings.dimScreenOnOpen,
+                                dimAmount = settings.screenDimAmount
+                            )
+                        },
+                        onFinished = { SidebarOverlayService.hideStylePreview() }
                     )
                 } else {
                     StyleSlider(
                         label = "Corner Roundness (${layoutStyle.cornerRadiusDp} dp)",
                         value = layoutStyle.cornerRadiusDp.toFloat(),
                         range = 8f..32f,
-                        onChange = { v -> updateStyle { it.copy(cornerRadiusDp = v.roundToInt()) } }
+                        onChange = { v ->
+                            val radius = v.roundToInt()
+                            val nextStyle = layoutStyle.copy(cornerRadiusDp = radius)
+                            updateStyle { it.copy(cornerRadiusDp = radius) }
+                            SidebarOverlayService.showOrUpdateStylePreview(
+                                layout = selectedLayout,
+                                style = nextStyle,
+                                dimScreen = settings.dimScreenOnOpen,
+                                dimAmount = settings.screenDimAmount
+                            )
+                        },
+                        onFinished = { SidebarOverlayService.hideStylePreview() }
                     )
                 }
 
                 StyleSlider(
                     label = "Icon Size (${layoutStyle.iconSizeDp} dp)",
                     value = layoutStyle.iconSizeDp.toFloat(),
-                    range = 36f..56f,
-                    onChange = { v -> updateStyle { it.copy(iconSizeDp = v.roundToInt()) } }
+                    range = 28f..64f,
+                    onChange = { v ->
+                        val sizeDp = v.roundToInt()
+                        val nextStyle = layoutStyle.copy(iconSizeDp = sizeDp)
+                        updateStyle { it.copy(iconSizeDp = sizeDp) }
+                        SidebarOverlayService.showOrUpdateStylePreview(
+                            layout = selectedLayout,
+                            style = nextStyle,
+                            dimScreen = settings.dimScreenOnOpen,
+                            dimAmount = settings.screenDimAmount
+                        )
+                    },
+                    onFinished = { SidebarOverlayService.hideStylePreview() }
                 )
 
                 HorizontalDivider()
@@ -391,7 +473,17 @@ fun StyleAndPrivacyTab(
                         label = "Screen Dim Strength (${(settings.screenDimAmount * 100).roundToInt()}%)",
                         value = settings.screenDimAmount,
                         range = 0f..1f,
-                        onChange = { v -> onUpdateSettings { it.copy(screenDimAmount = if (v < 0.01f) 0f else v) } }
+                        onChange = { v ->
+                            val dim = if (v < 0.01f) 0f else if (v > 0.99f) 1f else v
+                            onUpdateSettings { it.copy(screenDimAmount = dim) }
+                            SidebarOverlayService.showOrUpdateStylePreview(
+                                layout = selectedLayout,
+                                style = layoutStyle,
+                                dimScreen = true,
+                                dimAmount = dim
+                            )
+                        },
+                        onFinished = { SidebarOverlayService.hideStylePreview() }
                     )
                 }
             }
@@ -566,7 +658,7 @@ private fun RadialPiePreview(style: LayoutStyleConfig, palette: OverlayPalette) 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val anchorX = size.width
         val anchorY = size.height / 2f
-        val baseR = (size.height * 0.44f) * style.radialScale.coerceIn(0.8f, 1.25f)
+        val baseR = (size.height * 0.40f) * style.radialScale.coerceIn(0.70f, 1.40f)
         drawArc(
             color = Color(palette.panelBackground),
             startAngle = 90f,
@@ -652,10 +744,16 @@ private fun StyleSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    onChange: (Float) -> Unit
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit = {}
 ) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium)
-        Slider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range)
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = onChange,
+            onValueChangeFinished = onFinished,
+            valueRange = range
+        )
     }
 }

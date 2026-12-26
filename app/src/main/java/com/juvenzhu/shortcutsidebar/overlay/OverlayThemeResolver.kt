@@ -25,7 +25,11 @@ object OverlayThemeResolver {
         val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val alpha = (style.panelOpacity.coerceIn(0f, 1f) * 255).toInt()
-        val cardAlpha = if (alpha == 0) 0 else (alpha * 0.92f).toInt().coerceIn(24, 255)
+        val cardAlpha = when {
+            alpha == 0 -> 0
+            alpha >= 254 -> 255
+            else -> (alpha * 0.92f).toInt().coerceIn(24, 255)
+        }
         val borderAlphaScale = style.panelOpacity.coerceIn(0f, 1f)
 
         return when (style.visualTheme) {
