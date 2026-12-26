@@ -238,8 +238,8 @@ class RadialMenuView(
         var outerNodeR = nodeR * 0.88f
 
         val spanDeg = 144.0
-        val startDeg = if (side == EdgeSide.RIGHT) 108.0 else -72.0
-        val endDeg = if (side == EdgeSide.RIGHT) 252.0 else 72.0
+        val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
+        val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
 
         // 1. Compute dynamic inner radius guaranteed to have zero overlap for any icon size/count
         val innerCount = innerNodes.size
@@ -338,8 +338,8 @@ class RadialMenuView(
                     node.iconHalfPx = (outerNodeR * 0.72f).toInt()
                 }
             } else {
-                val pStart = if (side == EdgeSide.RIGHT) 115.0 else -65.0
-                val pEnd = if (side == EdgeSide.RIGHT) 245.0 else 65.0
+                val pStart = if (side == EdgeSide.RIGHT) 245.0 else -65.0
+                val pEnd = if (side == EdgeSide.RIGHT) 115.0 else 65.0
                 outerPetalNodes.forEachIndexed { idx, node ->
                     val frac = if (outerPetalNodes.size == 1) 0.5 else idx.toDouble() / (outerPetalNodes.size - 1).toDouble()
                     val rad = Math.toRadians(pStart + (pEnd - pStart) * frac)
@@ -390,6 +390,7 @@ class RadialMenuView(
             }
 
             val halfIcon = if (selected) (node.iconHalfPx * 1.12f).toInt() else node.iconHalfPx
+            node.drawable.alpha = 255
             node.drawable.setBounds(
                 (node.cx - halfIcon).toInt(),
                 (node.cy - halfIcon).toInt(),

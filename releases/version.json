@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "0.8.1-prototype",
+  "versionCode": 15,
+  "versionName": "0.8.2-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "5b03b8e5f1e0e19dd7b9289cdd3a635ab7dbd5d4e621b81c02ea1a0e7bd420a1",
-  "releaseNotes": "• Fixed vertical anchor offset so Grid Panel, Slim Dock, and Pie Menu center on your exact finger pixel (removed Android status-bar inset shift via fitInsetsTypes = 0 and screen-to-window coordinate conversion)\n• Fixed external drag hit-testing coordinates in Radial Pie Menu to stay 100% aligned with your finger"
+  "sha256": "db4e3a0f14b3b803854803899f0e0980a3688fd55d0dfac6f62720cb8650045a",
+  "releaseNotes": "• Aligned Right Edge Pie Menu icon order with the Shortcuts settings list (top-to-bottom order now matches across Right Pie, Left Pie, Grid Panel, Slim Dock, and Shortcut Set settings)\n• App icons on all sidebar layouts (Radial Pie Menu, Grid Side Panel, and Slim Floating Dock) now stay 100% opaque regardless of the panel opacity setting"
 }

@@ -426,7 +426,11 @@ object SidebarPanelFactory {
             addView(ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(iconPx, iconPx)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageDrawable(ShortcutIconFactory.getDrawable(context, item, iconPx))
+                alpha = 1f
+                imageAlpha = 255
+                val drawable = ShortcutIconFactory.getDrawable(context, item, iconPx)
+                drawable.alpha = 255
+                setImageDrawable(drawable)
             })
 
             if (showLabel) {
