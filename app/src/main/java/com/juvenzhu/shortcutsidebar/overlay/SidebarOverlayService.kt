@@ -304,11 +304,11 @@ class SidebarOverlayService : Service() {
         // Long-hold always forwards drag while finger stays down, then makes touchable on release if stayOpenOnRelease is ON
         val handleForwardsDrag = true
 
-        val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
-            val secondarySet = currentSettings.findSetById(edge.radialHoverSwitchSetId)
-                ?.takeIf { it.id != resolvedSet.id }
-            val secondaryItems = secondarySet?.let { resolveItemsForSet(it) }.orEmpty()
+        val secondarySet = currentSettings.findSetById(edge.radialHoverSwitchSetId)
+            ?.takeIf { it.id != resolvedSet.id }
+        val secondaryItems = secondarySet?.let { resolveItemsForSet(it) }.orEmpty()
 
+        val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
             RadialMenuView(
                 context = this,
                 side = edge.side,
@@ -348,6 +348,9 @@ class SidebarOverlayService : Service() {
                 hapticFeedback = currentSettings.hapticFeedback,
                 palette = palette,
                 scrimAlpha = scrimAlpha,
+                secondarySetName = if (secondaryItems.isNotEmpty()) secondarySet?.name else null,
+                secondaryItems = secondaryItems,
+                hoverSwitchDelayMs = edge.radialHoverSwitchDelayMs,
                 onItemClicked = { item ->
                     dismissActiveOverlay()
                     ShortcutExecutor.execute(this, item)

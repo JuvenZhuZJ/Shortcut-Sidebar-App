@@ -517,9 +517,15 @@ class RadialMenuView(
         lastTouchY = y
         val bestIdx = findHoveredIndex(x, y)
 
-        if (showingSecondary && bestIdx == -1) {
-            val distFromTrigger = hypot(x - triggerAnchorX, y - triggerAnchorY)
-            if (distFromTrigger > triggerAnchorRadius * 1.45f) {
+        // Return to default set when finger slides back to the trigger screen edge (never on empty space between icons)
+        if (showingSecondary) {
+            val edgeReturnStripPx = 28f * density
+            val atEdge = if (side == EdgeSide.RIGHT) {
+                width > 0 && x >= width - edgeReturnStripPx
+            } else {
+                x <= edgeReturnStripPx
+            }
+            if (atEdge) {
                 switchToSet(secondary = false)
                 return
             }

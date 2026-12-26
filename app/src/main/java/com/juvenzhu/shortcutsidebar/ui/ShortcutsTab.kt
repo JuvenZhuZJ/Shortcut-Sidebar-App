@@ -148,10 +148,23 @@ fun ShortcutsTab(
     }
     val activeSet = sets.firstOrNull { it.id == selectedSetId } ?: sets.first()
     var previewLayoutOverride by remember(activeSet.id) { mutableStateOf<SidebarLayoutStyle?>(null) }
+    val layoutEdge = when {
+        settings.rightEdge.enabled && settings.rightEdge.assignedSetId == activeSet.id -> settings.rightEdge
+        settings.leftEdge.enabled && settings.leftEdge.assignedSetId == activeSet.id -> settings.leftEdge
+        settings.rightEdge.enabled -> settings.rightEdge
+        else -> settings.leftEdge
+    }
+    val effectivePreviewLayout = previewLayoutOverride ?: layoutEdge.layoutStyle
 
-    // Undo / Redo history per active Shortcut Set (capped at 30 entries)
-    val undoStack = remember(activeSet.id) { mutableStateListOf<List<ShortcutItem>>() }
-    val redoStack = remember(activeSet.id) { mutableStateListOf<List<ShortcutItem>>() }
+    // Independent Undo / Redo history per layout mode (Grid Panel, Slim Dock, Radial Pie), capped at 30 entries each
+    val undoStacksByMode = remember(activeSet.id) {
+        SidebarLayoutStyle.entries.associateWith { mutableStateListOf<List<ShortcutItem>>() }
+    }
+    val redoStacksByMode = remember(activeSet.id) {
+        SidebarLayoutStyle.entries.associateWith { mutableStateListOf<List<ShortcutItem>>() }
+    }
+    val undoStack = undoStacksByMode.getValue(effectivePreviewLayout)
+    val redoStack = redoStacksByMode.getValue(effectivePreviewLayout)
 
     var allApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
@@ -473,13 +486,6 @@ fun ShortcutsTab(
             }
         } else {
             // ADD ITEMS TO ACTIVE SET
-            val layoutEdge = when {
-                settings.rightEdge.enabled && settings.rightEdge.assignedSetId == activeSet.id -> settings.rightEdge
-                settings.leftEdge.enabled && settings.leftEdge.assignedSetId == activeSet.id -> settings.leftEdge
-                settings.rightEdge.enabled -> settings.rightEdge
-                else -> settings.leftEdge
-            }
-            val effectivePreviewLayout = previewLayoutOverride ?: layoutEdge.layoutStyle
             val layoutHint = when (effectivePreviewLayout) {
                 SidebarLayoutStyle.GRID_PANEL -> "Grid Panel · ${layoutEdge.gridColumns.coerceIn(2, 6)} cols (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
                 SidebarLayoutStyle.SLIM_DOCK -> "Slim Floating Dock (${if (layoutEdge.side == EdgeSide.RIGHT) "Right" else "Left"} Edge)"
@@ -593,17 +599,10 @@ fun ShortcutsTab(
                         layoutStyle = effectivePreviewLayout,
                         side = layoutEdge.side,
                         gridColumns = layoutEdge.gridColumns.coerceIn(2, 6),
-                        onDragStartSnapshot = { snapshot -> pushUndoSnapshot(snapshot) },
-                        onReorder = { from, to ->
-                            updateActiveSet { set ->
-                                if (from !in set.items.indices || to !in set.items.indices || from == to) {
-                                    set
-                                } else {
-                                    val mutable = set.items.toMutableList()
-                                    val moved = mutable.removeAt(from)
-                                    mutable.add(to, moved)
-                                    set.copy(items = mutable)
-                                }
+                        onCommitOrder = { before, after ->
+                            if (before != after) {
+                                pushUndoSnapshot(before)
+                                updateActiveSet { it.copy(items = after) }
                             }
                         },
                         onRemove = { item ->
@@ -1513,21 +1512,30 @@ private fun PanelLayoutShortcutEditor(
     layoutStyle: SidebarLayoutStyle,
     side: EdgeSide,
     gridColumns: Int,
-    onDragStartSnapshot: (List<ShortcutItem>) -> Unit = {},
-    onReorder: (fromIndex: Int, toIndex: Int) -> Unit,
+    onCommitOrder: (before: List<ShortcutItem>, after: List<ShortcutItem>) -> Unit,
     onRemove: (ShortcutItem) -> Unit,
     onEditFolder: (ShortcutItem.FolderShortcut) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val latestItems by rememberUpdatedState(items)
+
+    // Synchronous local working list during drag so 120Hz touch frames never wait on async DataStore writes
+    var localItems by remember { mutableStateOf(items) }
     var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragStartSnapshot by remember { mutableStateOf<List<ShortcutItem>?>(null) }
     var dragPosition by remember { mutableStateOf(Offset.Zero) }
     var lastReleasePosition by remember { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(items, draggingId) {
+        if (draggingId == null) {
+            localItems = items
+        }
+    }
 
     // Cancel any active drag if the user switches layout mode
     LaunchedEffect(layoutStyle) {
         draggingId = null
+        dragStartSnapshot = null
     }
 
     Card(
@@ -1559,9 +1567,9 @@ private fun PanelLayoutShortcutEditor(
                     val cellWidthDp = with(density) { cellWidthPx.toDp() }
                     val cellHeightDp = 90.dp
                     val cellHeightPx = with(density) { cellHeightDp.toPx() }
-                    val rows = ((items.size + cols - 1) / cols).coerceAtLeast(1)
+                    val rows = ((localItems.size + cols - 1) / cols).coerceAtLeast(1)
                     containerHeightDp = cellHeightDp * rows + gapDp * (rows - 1)
-                    slots = List(items.size) { idx ->
+                    slots = List(localItems.size) { idx ->
                         val row = idx / cols
                         val col = if (side == EdgeSide.RIGHT) (cols - 1 - (idx % cols)) else (idx % cols)
                         ShortcutSlotSpec(
@@ -1588,13 +1596,13 @@ private fun PanelLayoutShortcutEditor(
                     val tileHPx = with(density) { tileHDp.toPx() }
                     val padHPx = with(density) { dockPadH.toPx() }
                     val padVPx = with(density) { dockPadV.toPx() }
-                    val count = items.size.coerceAtLeast(1)
+                    val count = localItems.size.coerceAtLeast(1)
                     dockBgWidthDp = tileWDp + dockPadH * 2
                     dockBgHeightDp = dockPadV * 2 + tileHDp * count + gapDp * (count - 1)
                     val dockBgWPx = with(density) { dockBgWidthDp.toPx() }
                     dockBgLeftPx = if (side == EdgeSide.RIGHT) (widthPx - dockBgWPx).coerceAtLeast(0f) else 0f
                     containerHeightDp = dockBgHeightDp
-                    slots = List(items.size) { idx ->
+                    slots = List(localItems.size) { idx ->
                         ShortcutSlotSpec(
                             topLeft = Offset(
                                 x = dockBgLeftPx + padHPx,
@@ -1617,14 +1625,14 @@ private fun PanelLayoutShortcutEditor(
                     val nodeSizePx = with(density) { nodeSizeDp.toPx() }
                     val overflowNodeDp = 64.dp
                     val overflowNodePx = with(density) { overflowNodeDp.toPx() }
-                    val innerCount = minOf(items.size, 7)
+                    val innerCount = minOf(localItems.size, 7)
                     val anchorX = if (side == EdgeSide.RIGHT) widthPx else 0f
                     val anchorY = arcHeightPx / 2f
                     val radiusPx = (minOf(widthPx * 0.62f, arcHeightPx * 0.43f)).coerceAtLeast(nodeSizePx * 1.35f)
                     val startDeg = if (side == EdgeSide.RIGHT) 252.0 else -72.0
                     val endDeg = if (side == EdgeSide.RIGHT) 108.0 else 72.0
 
-                    val overflowCount = (items.size - 7).coerceAtLeast(0)
+                    val overflowCount = (localItems.size - 7).coerceAtLeast(0)
                     val overflowCols = ((widthPx + gapPx) / (overflowNodePx + gapPx)).toInt().coerceAtLeast(1)
                     val overflowTopDp = arcHeightDp + 38.dp
                     val overflowTopPx = with(density) { overflowTopDp.toPx() }
@@ -1636,7 +1644,7 @@ private fun PanelLayoutShortcutEditor(
                         containerHeightDp = arcHeightDp
                     }
 
-                    slots = List(items.size) { idx ->
+                    slots = List(localItems.size) { idx ->
                         if (idx < 7) {
                             val frac = if (innerCount == 1) 0.5 else idx.toDouble() / (innerCount - 1).toDouble()
                             val rad = Math.toRadians(startDeg + (endDeg - startDeg) * frac)
@@ -1675,13 +1683,25 @@ private fun PanelLayoutShortcutEditor(
             }
 
             val latestSlots by rememberUpdatedState(slots)
+            val latestLocalItems by rememberUpdatedState(localItems)
             var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+
+            fun finishDrag() {
+                val before = dragStartSnapshot
+                val after = latestLocalItems.toList()
+                draggingId = null
+                dragStartSnapshot = null
+                if (before != null && before != after) {
+                    onCommitOrder(before, after)
+                }
+            }
 
             fun handleDragAt(pointerPos: Offset) {
                 val activeId = draggingId ?: return
                 dragPosition = pointerPos - dragGrabOffset
                 lastReleasePosition = dragPosition
-                val fromIdx = latestItems.indexOfFirst { it.id == activeId }
+                val curItems = latestLocalItems
+                val fromIdx = curItems.indexOfFirst { it.id == activeId }
                 val fromSlot = latestSlots.getOrNull(fromIdx) ?: return
                 if (fromIdx < 0) return
 
@@ -1690,13 +1710,16 @@ private fun PanelLayoutShortcutEditor(
                 var bestDistSq = Float.MAX_VALUE
                 latestSlots.forEachIndexed { idx, slot ->
                     if (idx == fromIdx) return@forEachIndexed
-                    val left = slot.topLeft.x
-                    val top = slot.topLeft.y
-                    val right = left + slot.widthPx
-                    val bottom = top + slot.heightPx
+                    // Use inner 68% core hit zone so grazing the edge between two slots never oscillates
+                    val insetX = slot.widthPx * 0.16f
+                    val insetY = slot.heightPx * 0.16f
+                    val left = slot.topLeft.x + insetX
+                    val top = slot.topLeft.y + insetY
+                    val right = slot.topLeft.x + slot.widthPx - insetX
+                    val bottom = slot.topLeft.y + slot.heightPx - insetY
                     if (draggedCenter.x in left..right && draggedCenter.y in top..bottom) {
-                        val cx = left + slot.widthPx / 2f
-                        val cy = top + slot.heightPx / 2f
+                        val cx = slot.topLeft.x + slot.widthPx / 2f
+                        val cy = slot.topLeft.y + slot.heightPx / 2f
                         val dx = draggedCenter.x - cx
                         val dy = draggedCenter.y - cy
                         val dSq = dx * dx + dy * dy
@@ -1707,8 +1730,11 @@ private fun PanelLayoutShortcutEditor(
                     }
                 }
                 if (bestIdx >= 0 && bestIdx != fromIdx) {
+                    val mutable = curItems.toMutableList()
+                    val moved = mutable.removeAt(fromIdx)
+                    mutable.add(bestIdx, moved)
+                    localItems = mutable
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onReorder(fromIdx, bestIdx)
                 }
             }
 
@@ -1724,9 +1750,10 @@ private fun PanelLayoutShortcutEditor(
                                         startPos.y in slot.topLeft.y..(slot.topLeft.y + slot.heightPx)
                                 }
                                 if (hitIdx >= 0) {
-                                    val item = latestItems.getOrNull(hitIdx) ?: return@detectDragGesturesAfterLongPress
+                                    val curItems = latestLocalItems
+                                    val item = curItems.getOrNull(hitIdx) ?: return@detectDragGesturesAfterLongPress
                                     val slot = latestSlots[hitIdx]
-                                    onDragStartSnapshot(latestItems.toList())
+                                    dragStartSnapshot = curItems.toList()
                                     draggingId = item.id
                                     dragGrabOffset = startPos - slot.topLeft
                                     dragPosition = slot.topLeft
@@ -1734,8 +1761,8 @@ private fun PanelLayoutShortcutEditor(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
                             },
-                            onDragEnd = { draggingId = null },
-                            onDragCancel = { draggingId = null },
+                            onDragEnd = { finishDrag() },
+                            onDragCancel = { finishDrag() },
                             onDrag = { change, _ ->
                                 if (draggingId != null) {
                                     change.consume()
@@ -1766,7 +1793,7 @@ private fun PanelLayoutShortcutEditor(
                     ) {
                         HorizontalDivider()
                         Text(
-                            "Outer Ring (${items.size - 7})",
+                            "Outer Ring (${localItems.size - 7})",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1774,7 +1801,7 @@ private fun PanelLayoutShortcutEditor(
                 }
 
                 // Render every shortcut tile with stable key(item.id) so displaced items visibly glide to their new slot
-                items.forEachIndexed { idx, item ->
+                localItems.forEachIndexed { idx, item ->
                     val slot = slots.getOrNull(idx) ?: return@forEachIndexed
                     key(item.id) {
                         val isDragging = draggingId == item.id

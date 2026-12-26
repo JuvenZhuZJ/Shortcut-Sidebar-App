@@ -948,44 +948,42 @@ private fun EdgesTab(
             }
         }
 
-        // Radial / Pie Menu Hover-Hold Shortcut Set Switching
-        if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
-            Card(shape = RoundedCornerShape(18.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Pie Hover-Hold Set Switch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Hold your finger over an icon in the Pie Menu for the set delay to switch to another Shortcut Set. Move your finger away to return to your default set.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        // Hover-Hold Shortcut Set Switching (available for Radial Pie, Slim Floating Dock, and Grid Side Panel)
+        Card(shape = RoundedCornerShape(18.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Hover-Hold Set Switch", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Hold your finger over any shortcut for the set delay to switch to another Shortcut Set. Slide your finger back to the screen edge to return to your default set.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = edge.radialHoverSwitchSetId == null,
+                        onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = null)) },
+                        label = { Text("Off") }
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    sets.filter { it.id != edge.assignedSetId }.forEach { set ->
                         FilterChip(
-                            selected = edge.radialHoverSwitchSetId == null,
-                            onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = null)) },
-                            label = { Text("Off") }
+                            selected = edge.radialHoverSwitchSetId == set.id,
+                            onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = set.id)) },
+                            label = { Text(set.name) }
                         )
-                        sets.filter { it.id != edge.assignedSetId }.forEach { set ->
-                            FilterChip(
-                                selected = edge.radialHoverSwitchSetId == set.id,
-                                onClick = { onUpdateEdge(edge.copy(radialHoverSwitchSetId = set.id)) },
-                                label = { Text(set.name) }
-                            )
+                    }
+                }
+                if (edge.radialHoverSwitchSetId != null) {
+                    LabeledSlider(
+                        label = "Hover Hold Delay (${edge.radialHoverSwitchDelayMs} ms)",
+                        value = edge.radialHoverSwitchDelayMs.toFloat(),
+                        range = 200f..1200f,
+                        onChange = { ms ->
+                            val rounded = ((ms / 50f).roundToInt() * 50).coerceIn(200, 1200)
+                            onUpdateEdge(edge.copy(radialHoverSwitchDelayMs = rounded))
                         }
-                    }
-                    if (edge.radialHoverSwitchSetId != null) {
-                        LabeledSlider(
-                            label = "Hover Hold Delay (${edge.radialHoverSwitchDelayMs} ms)",
-                            value = edge.radialHoverSwitchDelayMs.toFloat(),
-                            range = 200f..1200f,
-                            onChange = { ms ->
-                                val rounded = ((ms / 50f).roundToInt() * 50).coerceIn(200, 1200)
-                                onUpdateEdge(edge.copy(radialHoverSwitchDelayMs = rounded))
-                            }
-                        )
-                    }
+                    )
                 }
             }
         }

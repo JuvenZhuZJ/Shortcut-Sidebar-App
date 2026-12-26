@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "0.9.4-prototype",
+  "versionCode": 28,
+  "versionName": "0.9.5-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "5d69f142cd891601447d10f0f9ae1bae2c4913e0eed66634c8af848d745a9fc7",
-  "releaseNotes": "• Rebuilt drag-and-drop reordering in the Shortcuts preview card using deterministic container-local slot positions so displaced icons visibly glide smoothly into the vacated spot instead of teleporting\n• Fixed the bug where app icons jumped around inside the shortcut order card while scrolling up and down the Shortcuts page\n• Upgraded both Quick Toggles and System Actions pop-out menus to match the tall Add Apps menu size with checkboxes for multi-selecting multiple options at once\n• Moved Undo and Redo directly above the shortcut order card and styled them as larger circular icon buttons"
+  "sha256": "20a61c7967d04ad4fb893667cf12dcc0bc9387fcd13336e2d3a9e8613caf6703",
+  "releaseNotes": "• Fixed drag-and-drop shaking and incremental stepping in the shortcut order card by updating order synchronously during drag with an inner core hit zone and committing once on release\n• Separated Undo and Redo history per layout mode (Grid Panel, Slim Dock, and Radial Pie each keep their own independent Undo/Redo stack)\n• Added 9 new System Actions with custom Material vector icons: App Drawer, Split Screen, Close Shade, Play / Pause Media, Next Track, Previous Track, Volume Up, Volume Down, and Voice Assistant\n• Enabled Hover-Hold Set Switch for Slim Floating Dock and Grid Side Panel in addition to Radial Pie Menu\n• Changed Hover-Hold return-to-default across all 3 layouts so sliding back to the screen edge returns to your default set instead of triggering on empty space between icons"
 }

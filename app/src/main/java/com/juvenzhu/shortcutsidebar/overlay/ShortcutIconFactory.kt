@@ -390,6 +390,123 @@ object ShortcutIconFactory {
                 c.drawArc(RectF(s * 0.28f, s * 0.30f, s * 0.72f, s * 0.74f), -52f, 284f, false, stroke)
                 c.drawLine(s * 0.50f, s * 0.23f, s * 0.50f, s * 0.48f, stroke)
             }
+
+            SystemActionType.ALL_APPS -> createVectorBadge(
+                context, Color.parseColor("#5C6BC0"), Color.parseColor("#283593"), sizePx
+            ) { c, s, _, fill ->
+                // 3x3 app drawer dot grid
+                val coords = listOf(0.32f, 0.50f, 0.68f)
+                val r = s * 0.052f
+                coords.forEach { y ->
+                    coords.forEach { x ->
+                        c.drawCircle(s * x, s * y, r, fill)
+                    }
+                }
+            }
+
+            SystemActionType.SPLIT_SCREEN -> createVectorBadge(
+                context, Color.parseColor("#26A69A"), Color.parseColor("#00695C"), sizePx
+            ) { c, s, stroke, _ ->
+                // Split top/bottom panes with divider
+                c.drawRoundRect(RectF(s * 0.28f, s * 0.24f, s * 0.72f, s * 0.46f), s * 0.06f, s * 0.06f, stroke)
+                c.drawRoundRect(RectF(s * 0.28f, s * 0.54f, s * 0.72f, s * 0.76f), s * 0.06f, s * 0.06f, stroke)
+            }
+
+            SystemActionType.DISMISS_SHADE -> createVectorBadge(
+                context, Color.parseColor("#7E57C2"), Color.parseColor("#4527A0"), sizePx
+            ) { c, s, stroke, _ ->
+                // Upward chevron + top bar
+                c.drawLine(s * 0.30f, s * 0.32f, s * 0.70f, s * 0.32f, stroke)
+                val up = Path().apply {
+                    moveTo(s * 0.35f, s * 0.62f)
+                    lineTo(s * 0.50f, s * 0.46f)
+                    lineTo(s * 0.65f, s * 0.62f)
+                }
+                c.drawPath(up, stroke)
+            }
+
+            SystemActionType.MEDIA_PLAY_PAUSE -> createVectorBadge(
+                context, Color.parseColor("#EF5350"), Color.parseColor("#C62828"), sizePx
+            ) { c, s, _, fill ->
+                val play = Path().apply {
+                    moveTo(s * 0.28f, s * 0.32f)
+                    lineTo(s * 0.52f, s * 0.50f)
+                    lineTo(s * 0.28f, s * 0.68f)
+                    close()
+                }
+                c.drawPath(play, fill)
+                c.drawRoundRect(RectF(s * 0.57f, s * 0.33f, s * 0.64f, s * 0.67f), s * 0.02f, s * 0.02f, fill)
+                c.drawRoundRect(RectF(s * 0.68f, s * 0.33f, s * 0.75f, s * 0.67f), s * 0.02f, s * 0.02f, fill)
+            }
+
+            SystemActionType.MEDIA_NEXT -> createVectorBadge(
+                context, Color.parseColor("#AB47BC"), Color.parseColor("#6A1B9A"), sizePx
+            ) { c, s, _, fill ->
+                val tri = Path().apply {
+                    moveTo(s * 0.30f, s * 0.32f)
+                    lineTo(s * 0.58f, s * 0.50f)
+                    lineTo(s * 0.30f, s * 0.68f)
+                    close()
+                }
+                c.drawPath(tri, fill)
+                c.drawRoundRect(RectF(s * 0.62f, s * 0.32f, s * 0.70f, s * 0.68f), s * 0.02f, s * 0.02f, fill)
+            }
+
+            SystemActionType.MEDIA_PREVIOUS -> createVectorBadge(
+                context, Color.parseColor("#7E57C2"), Color.parseColor("#4527A0"), sizePx
+            ) { c, s, _, fill ->
+                c.drawRoundRect(RectF(s * 0.30f, s * 0.32f, s * 0.38f, s * 0.68f), s * 0.02f, s * 0.02f, fill)
+                val tri = Path().apply {
+                    moveTo(s * 0.70f, s * 0.32f)
+                    lineTo(s * 0.42f, s * 0.50f)
+                    lineTo(s * 0.70f, s * 0.68f)
+                    close()
+                }
+                c.drawPath(tri, fill)
+            }
+
+            SystemActionType.VOLUME_UP -> createVectorBadge(
+                context, Color.parseColor("#29B6F6"), Color.parseColor("#0277BD"), sizePx
+            ) { c, s, stroke, fill ->
+                val speaker = Path().apply {
+                    moveTo(s * 0.25f, s * 0.42f)
+                    lineTo(s * 0.36f, s * 0.42f)
+                    lineTo(s * 0.49f, s * 0.30f)
+                    lineTo(s * 0.49f, s * 0.70f)
+                    lineTo(s * 0.36f, s * 0.58f)
+                    lineTo(s * 0.25f, s * 0.58f)
+                    close()
+                }
+                c.drawPath(speaker, fill)
+                c.drawLine(s * 0.58f, s * 0.50f, s * 0.76f, s * 0.50f, stroke)
+                c.drawLine(s * 0.67f, s * 0.41f, s * 0.67f, s * 0.59f, stroke)
+            }
+
+            SystemActionType.VOLUME_DOWN -> createVectorBadge(
+                context, Color.parseColor("#26C6DA"), Color.parseColor("#00838F"), sizePx
+            ) { c, s, stroke, fill ->
+                val speaker = Path().apply {
+                    moveTo(s * 0.25f, s * 0.42f)
+                    lineTo(s * 0.36f, s * 0.42f)
+                    lineTo(s * 0.49f, s * 0.30f)
+                    lineTo(s * 0.49f, s * 0.70f)
+                    lineTo(s * 0.36f, s * 0.58f)
+                    lineTo(s * 0.25f, s * 0.58f)
+                    close()
+                }
+                c.drawPath(speaker, fill)
+                c.drawLine(s * 0.58f, s * 0.50f, s * 0.76f, s * 0.50f, stroke)
+            }
+
+            SystemActionType.VOICE_ASSISTANT -> createVectorBadge(
+                context, Color.parseColor("#42A5F5"), Color.parseColor("#1565C0"), sizePx
+            ) { c, s, stroke, fill ->
+                // Clean microphone icon
+                c.drawRoundRect(RectF(s * 0.42f, s * 0.24f, s * 0.58f, s * 0.54f), s * 0.08f, s * 0.08f, fill)
+                c.drawArc(RectF(s * 0.32f, s * 0.34f, s * 0.68f, s * 0.64f), 0f, 180f, false, stroke)
+                c.drawLine(s * 0.50f, s * 0.64f, s * 0.50f, s * 0.75f, stroke)
+                c.drawLine(s * 0.40f, s * 0.75f, s * 0.60f, s * 0.75f, stroke)
+            }
         }
     }
 

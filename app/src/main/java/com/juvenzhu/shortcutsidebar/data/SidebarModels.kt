@@ -58,7 +58,16 @@ enum class SystemActionType(val displayName: String) {
     QUICK_SETTINGS("Quick Settings"),
     LOCK_SCREEN("Lock Screen"),
     SCREENSHOT("Screenshot"),
-    POWER_DIALOG("Power Menu")
+    POWER_DIALOG("Power Menu"),
+    ALL_APPS("App Drawer"),
+    SPLIT_SCREEN("Split Screen"),
+    DISMISS_SHADE("Close Shade"),
+    MEDIA_PLAY_PAUSE("Play / Pause Media"),
+    MEDIA_NEXT("Next Track"),
+    MEDIA_PREVIOUS("Previous Track"),
+    VOLUME_UP("Volume Up"),
+    VOLUME_DOWN("Volume Down"),
+    VOICE_ASSISTANT("Voice Assistant")
 }
 
 @Serializable

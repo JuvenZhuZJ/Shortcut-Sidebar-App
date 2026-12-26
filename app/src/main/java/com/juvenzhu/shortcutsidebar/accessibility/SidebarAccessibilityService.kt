@@ -58,6 +58,21 @@ class SidebarAccessibilityService : AccessibilityService() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_TAKE_SCREENSHOT
                 else return false
             }
+            SystemActionType.ALL_APPS -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS
+                else return false
+            }
+            SystemActionType.SPLIT_SCREEN -> GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+            SystemActionType.DISMISS_SHADE -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE
+                else return false
+            }
+            SystemActionType.MEDIA_PLAY_PAUSE,
+            SystemActionType.MEDIA_NEXT,
+            SystemActionType.MEDIA_PREVIOUS,
+            SystemActionType.VOLUME_UP,
+            SystemActionType.VOLUME_DOWN,
+            SystemActionType.VOICE_ASSISTANT -> return false
         }
         return performGlobalAction(globalAction)
     }

@@ -150,7 +150,46 @@ object ShortcutExecutor {
         }
     }
 
+    private fun dispatchMediaKey(context: Context, keyCode: Int) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0))
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0))
+    }
+
     private fun executeSystemAction(context: Context, action: SystemActionType) {
+        when (action) {
+            SystemActionType.MEDIA_PLAY_PAUSE -> {
+                dispatchMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                return
+            }
+            SystemActionType.MEDIA_NEXT -> {
+                dispatchMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+                return
+            }
+            SystemActionType.MEDIA_PREVIOUS -> {
+                dispatchMediaKey(context, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                return
+            }
+            SystemActionType.VOLUME_UP -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                audio?.adjustVolume(AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                return
+            }
+            SystemActionType.VOLUME_DOWN -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                audio?.adjustVolume(AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                return
+            }
+            SystemActionType.VOICE_ASSISTANT -> {
+                val intent = Intent(Intent.ACTION_VOICE_COMMAND).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }.onFailure {
+                    Toast.makeText(context, "No voice assistant available", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            else -> Unit
+        }
         val ok = SidebarAccessibilityService.performAction(action)
         if (!ok) {
             Toast.makeText(

@@ -71,6 +71,9 @@ object SidebarPanelFactory {
         palette: OverlayPalette,
         scrimAlpha: Int = 85,
         animateEntry: Boolean = true,
+        secondarySetName: String? = null,
+        secondaryItems: List<ShortcutItem> = emptyList(),
+        hoverSwitchDelayMs: Int = 450,
         onItemClicked: (ShortcutItem) -> Unit,
         onDismiss: () -> Unit
     ): PanelOverlayController {
@@ -82,6 +85,9 @@ object SidebarPanelFactory {
 
         val interactiveCells = mutableListOf<InteractiveCell>()
         var hoveredCell: InteractiveCell? = null
+        val hasSecondary = secondaryItems.isNotEmpty()
+        var showingSecondary = false
+        var insideFolder = false
 
         fun setCellHighlight(cell: InteractiveCell?, highlighted: Boolean) {
             cell ?: return
@@ -115,6 +121,21 @@ object SidebarPanelFactory {
             val padH = if (isSlim) dp(8) else dp(12)
             val padV = dp(12)
             setPadding(padH, padV, padH, padV)
+        }
+
+        fun updateCardBorder(isSecondaryActive: Boolean) {
+            card.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = panelRadius
+                setColor(palette.panelBackground)
+                val borderWidth = if (isSecondaryActive) dp(2) else dp(1)
+                val borderCol = if (isSecondaryActive && palette.accentColor != Color.TRANSPARENT) {
+                    palette.accentColor
+                } else {
+                    palette.borderColor
+                }
+                setStroke(borderWidth, borderCol)
+            }
         }
 
         val contentHolder = LinearLayout(context).apply {
@@ -159,6 +180,7 @@ object SidebarPanelFactory {
             displayItems: List<ShortcutItem>,
             folderTitle: String? = null
         ) {
+            insideFolder = folderTitle != null
             contentHolder.removeAllViews()
             interactiveCells.clear()
             hoveredCell = null
@@ -172,7 +194,7 @@ object SidebarPanelFactory {
                         if (hapticFeedback) {
                             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         }
-                        renderItems(items, null)
+                        renderItems(if (showingSecondary) secondaryItems else items, null)
                     }
                 }
                 header.addView(TextView(context).apply {
@@ -185,14 +207,21 @@ object SidebarPanelFactory {
                 })
                 contentHolder.addView(header)
             } else if (!isSlim) {
+                val activeTitle = if (showingSecondary && !secondarySetName.isNullOrBlank()) {
+                    secondarySetName
+                } else if (isAutoScenario) {
+                    "$setName · Auto"
+                } else {
+                    setName
+                }
                 val header = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(4), 0, dp(4), dp(6))
                 }
                 header.addView(TextView(context).apply {
-                    text = if (isAutoScenario) "$setName · Auto" else setName
-                    setTextColor(if (isAutoScenario) palette.accentColor else palette.secondaryTextColor)
+                    text = activeTitle
+                    setTextColor(if (showingSecondary || isAutoScenario) palette.accentColor else palette.secondaryTextColor)
                     textSize = 12f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     maxLines = 1
@@ -327,22 +356,78 @@ object SidebarPanelFactory {
             return null
         }
 
+        var lastDragRawX = -1f
+        var lastDragRawY = -1f
+        val edgeReturnStripPx = 28f * density
+
+        val hoverSwitchRunnable = Runnable {
+            if (!showingSecondary && hasSecondary && !insideFolder && hoveredCell != null) {
+                showingSecondary = true
+                updateCardBorder(true)
+                renderItems(secondaryItems, null)
+                if (hapticFeedback) {
+                    root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
+                if (lastDragRawX >= 0f && lastDragRawY >= 0f) {
+                    val newHit = findCellAt(lastDragRawX, lastDragRawY)
+                    hoveredCell = newHit
+                    setCellHighlight(newHit, true)
+                }
+            }
+        }
+
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                root.removeCallbacks(hoverSwitchRunnable)
+            }
+        })
+
         return PanelOverlayController(
             rootView = root,
             stayOpenOnRelease = edge.stayOpenOnRelease,
             hapticEnabled = hapticFeedback,
             onDragMoveAction = { rawX, rawY ->
+                lastDragRawX = rawX
+                lastDragRawY = rawY
+
+                // Return to default set when finger slides back to the trigger screen edge
+                if (showingSecondary && !insideFolder) {
+                    val atEdge = if (edge.side == EdgeSide.RIGHT) {
+                        rawX >= dm.widthPixels - edgeReturnStripPx
+                    } else {
+                        rawX <= edgeReturnStripPx
+                    }
+                    if (atEdge) {
+                        root.removeCallbacks(hoverSwitchRunnable)
+                        showingSecondary = false
+                        updateCardBorder(false)
+                        renderItems(items, null)
+                        if (hapticFeedback) {
+                            root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        return@PanelOverlayController
+                    }
+                }
+
                 val hit = findCellAt(rawX, rawY)
                 if (hit != hoveredCell) {
+                    root.removeCallbacks(hoverSwitchRunnable)
                     setCellHighlight(hoveredCell, false)
                     hoveredCell = hit
                     setCellHighlight(hoveredCell, true)
-                    if (hit != null && hapticFeedback) {
-                        root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    if (hit != null) {
+                        if (hapticFeedback) {
+                            root.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        if (!showingSecondary && hasSecondary && !insideFolder) {
+                            root.postDelayed(hoverSwitchRunnable, hoverSwitchDelayMs.coerceIn(150, 2000).toLong())
+                        }
                     }
                 }
             },
             onDragUpAction = { rawX, rawY ->
+                root.removeCallbacks(hoverSwitchRunnable)
                 val hit = if (rawX >= 0f && rawY >= 0f) findCellAt(rawX, rawY) else hoveredCell
                 setCellHighlight(hoveredCell, false)
                 hoveredCell = null
@@ -354,7 +439,10 @@ object SidebarPanelFactory {
                     false
                 }
             },
-            onDismiss = onDismiss
+            onDismiss = {
+                root.removeCallbacks(hoverSwitchRunnable)
+                onDismiss()
+            }
         )
     }
 
