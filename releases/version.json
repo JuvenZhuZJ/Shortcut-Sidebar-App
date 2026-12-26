@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "0.7.3-prototype",
+  "versionCode": 12,
+  "versionName": "0.7.4-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "2ea55119afec5351f6e97462f47c43a43d6afe3a22875ac24b1f6eaef2d09baa",
-  "releaseNotes": "• Removed edge-swipe trigger mode so Android's Back gesture works cleanly everywhere on the screen edge\n• Simplified triggering to Long Hold only (200 ms) with full Keep Open vs. Auto-Fold support on release"
+  "sha256": "71b26c1c51c5bed6758857bf679ae06d1f63e2d6786e0619e89fb8146d911844",
+  "releaseNotes": "• Fixed trigger zone bar resetting handle opacity back to 0% (fixed stale callback capture & made zone updates atomic)\n• Fixed handle opacity turning visible when touched/triggered (now stays strictly at your chosen opacity, remaining 100% invisible at 0%)"
 }

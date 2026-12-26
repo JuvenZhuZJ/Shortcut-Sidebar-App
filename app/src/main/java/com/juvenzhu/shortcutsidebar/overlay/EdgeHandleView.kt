@@ -73,13 +73,7 @@ class EdgeHandleView(
     }
 
     private fun updateVisuals() {
-        val baseAlpha = edgeConfig.handleAlpha.coerceIn(0f, 1f)
-        val effectiveAlpha = when {
-            baseAlpha <= 0.001f -> if (isPressedState) 0.25f else 0f
-            isPressedState -> (baseAlpha + 0.30f).coerceAtMost(1f)
-            else -> baseAlpha
-        }
-        val alphaInt = (effectiveAlpha * 255f).toInt().coerceIn(0, 255)
+        val alphaInt = (edgeConfig.handleAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
         barPaint.color = (handleColor and 0x00FFFFFF) or (alphaInt shl 24)
     }
 

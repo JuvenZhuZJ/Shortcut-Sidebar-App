@@ -856,10 +856,14 @@ private fun EdgesTab(
                     zone2Top = edge.secondaryTopFraction,
                     zone2Bottom = edge.secondaryBottomFraction,
                     onZone1Change = { t, b ->
-                        onUpdateEdge(edge.copy(handleTopFraction = t, handleBottomFraction = b))
+                        onUpdateSettings { cur ->
+                            cur.withEdge(cur.edge(selectedSide).copy(handleTopFraction = t, handleBottomFraction = b))
+                        }
                     },
                     onZone2Change = { t, b ->
-                        onUpdateEdge(edge.copy(secondaryTopFraction = t, secondaryBottomFraction = b))
+                        onUpdateSettings { cur ->
+                            cur.withEdge(cur.edge(selectedSide).copy(secondaryTopFraction = t, secondaryBottomFraction = b))
+                        }
                     }
                 )
 

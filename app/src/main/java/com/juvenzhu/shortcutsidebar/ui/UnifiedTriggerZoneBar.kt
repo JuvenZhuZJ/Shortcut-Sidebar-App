@@ -51,6 +51,8 @@ fun UnifiedTriggerZoneBar(
     val curZ2Enabled by rememberUpdatedState(zone2Enabled)
     val curZ2Top by rememberUpdatedState(zone2Top.coerceIn(0f, 0.97f))
     val curZ2Bot by rememberUpdatedState(zone2Bottom.coerceIn(curZ2Top + 0.03f, 1f))
+    val curOnZone1Change by rememberUpdatedState(onZone1Change)
+    val curOnZone2Change by rememberUpdatedState(onZone2Change)
 
     // 0 = z1Top, 1 = z1Bot, 2 = z2Top, 3 = z2Bot
     var activeThumb by remember { mutableIntStateOf(-1) }
@@ -95,10 +97,10 @@ fun UnifiedTriggerZoneBar(
                             val frac = ((change.position.x - pad) / usableW).coerceIn(0f, 1f)
                             val minSpan = 0.03f
                             when (activeThumb) {
-                                0 -> onZone1Change(frac.coerceAtMost(curZ1Bot - minSpan), curZ1Bot)
-                                1 -> onZone1Change(curZ1Top, frac.coerceAtLeast(curZ1Top + minSpan))
-                                2 -> onZone2Change(frac.coerceAtMost(curZ2Bot - minSpan), curZ2Bot)
-                                3 -> onZone2Change(curZ2Top, frac.coerceAtLeast(curZ2Top + minSpan))
+                                0 -> curOnZone1Change(frac.coerceAtMost(curZ1Bot - minSpan), curZ1Bot)
+                                1 -> curOnZone1Change(curZ1Top, frac.coerceAtLeast(curZ1Top + minSpan))
+                                2 -> curOnZone2Change(frac.coerceAtMost(curZ2Bot - minSpan), curZ2Bot)
+                                3 -> curOnZone2Change(curZ2Top, frac.coerceAtLeast(curZ2Top + minSpan))
                             }
                         }
                     )
