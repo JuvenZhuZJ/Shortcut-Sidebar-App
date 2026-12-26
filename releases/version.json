@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "0.8.9-prototype",
+  "versionCode": 23,
+  "versionName": "0.9.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "dc8a8ae752f885e8b95dd2aea6dd78d6a13ce7ed5b558ed0f9aa7e471bee5a6f",
-  "releaseNotes": "• Fixed top and bottom Radial Pie icons getting cropped off the screen edge by dynamically shifting the arc anchor inward relative to icon size and arc radius (with seamless background edge extension when opacity > 0%)\n• Converted Radial Arc Size to a true 0%–100% relative ratio: 0% is always the tightest non-overlapping fit for your current icon size & shortcut count, and 100% is the widest screen-safe arc with smooth scaling across the entire slider\n• Equalized all three Style color preset rows (Background, Tile Surface / Icon Node, and Accent / Handle) to 10 preset colors each (+ 1 Custom button) so every row is symmetrical"
+  "sha256": "17e312a0e5f27828651711f84b427210c986a343537ebc497872d6d20a916934",
+  "releaseNotes": "• Added Backup & Restore on the Home tab: export all your shortcut sets, folders, scenario rules, edge trigger zones, layout styles, custom themes, and preferences to a portable JSON file anywhere you choose (phone storage, Downloads, SD card, Google Drive, etc.) using Android's system file picker — zero extra permissions needed\n• Added one-tap Restore with a confirmation summary showing how many shortcut sets and custom themes are in the backup before applying\n• Privacy-safe by design: personal update tokens are automatically stripped on export, and restoring preserves your local running status and update token"
 }

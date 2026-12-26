@@ -127,4 +127,43 @@ class SidebarModelsTest {
         assertFalse(mirrored.leftEdge.stayOpenOnRelease)
         assertEquals("set-gaming", mirrored.leftEdge.radialHoverSwitchSetId)
     }
+
+    @Test
+    fun backupExportStripsTokenAndRestorePreservesLocalState() {
+        val theme = SavedTheme(
+            id = "theme-1",
+            name = "Ocean Night",
+            bgColorArgb = 0xFF0A192F,
+            cardColorArgb = 0xFF172A45,
+            accentColorArgb = 0xFF64FFDA,
+            opacity = 1.0f
+        )
+        val original = SidebarSettings(
+            serviceEnabled = true,
+            githubToken = "secret-gh-token-123",
+            savedThemes = listOf(theme),
+            radialPieStyle = LayoutStyleConfig(
+                visualTheme = VisualThemeMode.CUSTOM,
+                customBgColorArgb = 0xFF0A192F,
+                radialScale = 0.25f,
+                iconSizeDp = 52
+            )
+        )
+
+        val exportedJson = SettingsBackupManager.exportToJson(original)
+        assertFalse(exportedJson.contains("secret-gh-token-123"))
+
+        val parsed = SettingsBackupManager.parseBackupJson(exportedJson).getOrThrow()
+        assertEquals("", parsed.githubToken)
+        assertEquals(1, parsed.savedThemes.size)
+        assertEquals("Ocean Night", parsed.savedThemes.first().name)
+        assertEquals(0.25f, parsed.radialPieStyle.radialScale, 0.001f)
+        assertEquals(52, parsed.radialPieStyle.iconSizeDp)
+
+        val currentLocal = SidebarSettings(serviceEnabled = true, githubToken = "local-token-xyz")
+        val merged = SettingsBackupManager.mergeRestored(currentLocal, parsed)
+        assertTrue(merged.serviceEnabled)
+        assertEquals("local-token-xyz", merged.githubToken)
+        assertEquals("Ocean Night", merged.savedThemes.first().name)
+    }
 }

@@ -33,7 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -41,6 +43,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -87,6 +91,7 @@ import com.juvenzhu.shortcutsidebar.BuildConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeConfig
 import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.QuickToggleType
+import com.juvenzhu.shortcutsidebar.data.SettingsBackupManager
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
 import com.juvenzhu.shortcutsidebar.data.SidebarSettings
@@ -411,10 +416,170 @@ private fun HomeTab(
             }
         }
 
+        // Local / Cloud Drive Backup & Restore Card (uses Android Storage Access Framework)
+        BackupRestoreCard(
+            settings = settings,
+            onUpdateSettings = onUpdateSettings
+        )
+
         // In-App Updater Card
         AppUpdateCard(
             settings = settings,
             onUpdateSettings = onUpdateSettings
+        )
+    }
+}
+
+@Composable
+private fun BackupRestoreCard(
+    settings: SidebarSettings,
+    onUpdateSettings: ((SidebarSettings) -> SidebarSettings) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<SidebarSettings?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = SettingsBackupManager.exportToJson(settings)
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("Could not open file for writing")
+                }
+            }
+            if (result.isSuccess) {
+                isError = false
+                statusMessage = "Backup saved successfully (${settings.normalized().shortcutSets.size} sets, ${settings.savedThemes.size} custom themes)."
+            } else {
+                isError = true
+                statusMessage = "Export failed: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                        it.readText()
+                    } ?: error("Could not open selected file")
+                    SettingsBackupManager.parseBackupJson(raw).getOrThrow()
+                }
+            }
+            if (result.isSuccess) {
+                isError = false
+                pendingRestore = result.getOrThrow()
+            } else {
+                isError = true
+                statusMessage = "Invalid backup file: ${result.exceptionOrNull()?.localizedMessage ?: "Could not parse JSON"}"
+            }
+        }
+    }
+
+    val normalized = settings.normalized()
+
+    Card(shape = RoundedCornerShape(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Backup & Restore", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${normalized.shortcutSets.size} shortcut sets · ${normalized.savedThemes.size} custom themes · All edge & style settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                "Save a portable JSON backup to your phone, Downloads, or Google Drive, and restore it anytime. Personal tokens are never exported.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        exportLauncher.launch(SettingsBackupManager.defaultFileName())
+                    }
+                ) {
+                    Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export")
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Restore")
+                }
+            }
+
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+
+    val toRestore = pendingRestore
+    if (toRestore != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Restore Backup?") },
+            text = {
+                Text(
+                    "This will replace your current shortcut sets, edge settings, styles, and custom themes with the backup:\n\n" +
+                        "• ${toRestore.shortcutSets.size} shortcut sets\n" +
+                        "• ${toRestore.savedThemes.size} saved custom themes\n" +
+                        "• Left & Right edge zones, layouts, and style preferences\n\n" +
+                        "Your sidebar running status and update token will stay unchanged."
+                )
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdateSettings { current ->
+                            SettingsBackupManager.mergeRestored(current, toRestore)
+                        }
+                        pendingRestore = null
+                        isError = false
+                        statusMessage = "Restored ${toRestore.shortcutSets.size} shortcut sets and ${toRestore.savedThemes.size} custom themes."
+                    }
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }
