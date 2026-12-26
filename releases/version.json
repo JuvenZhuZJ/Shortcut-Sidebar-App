@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "0.8.0-prototype",
+  "versionCode": 14,
+  "versionName": "0.8.1-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "31f04b0683296cce27c58b01524d26fa8b727c58a5620bb2edbbd21056c45a2f",
-  "releaseNotes": "• Every sidebar layout (Grid Panel, Slim Dock, Pie Menu) now always centers on your finger's trigger point (with safe top/bottom bounds)\n• Moved Slim Floating Dock 34 dp inward from the screen edge so your thumb never covers it while holding the trigger bar\n• Expanded Screen Dimming opacity range to 0%–100%\n• Turned Recent Apps into a built-in dynamic Shortcut Set inside the Shortcuts tab (assignable to Left/Right edges, Pie Hover-Hold, or App Scenarios just like any other set)"
+  "sha256": "5b03b8e5f1e0e19dd7b9289cdd3a635ab7dbd5d4e621b81c02ea1a0e7bd420a1",
+  "releaseNotes": "• Fixed vertical anchor offset so Grid Panel, Slim Dock, and Pie Menu center on your exact finger pixel (removed Android status-bar inset shift via fitInsetsTypes = 0 and screen-to-window coordinate conversion)\n• Fixed external drag hit-testing coordinates in Radial Pie Menu to stay 100% aligned with your finger"
 }

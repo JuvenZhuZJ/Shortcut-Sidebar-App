@@ -379,6 +379,7 @@ class SidebarOverlayService : Service() {
 
     private fun attachOverlayView(view: View, initiallyNonTouchable: Boolean) {
         val baseFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         val flags = if (initiallyNonTouchable) {
             baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -393,6 +394,12 @@ class SidebarOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+            }
         }
         runCatching {
             windowManager.addView(view, lp)
@@ -405,6 +412,7 @@ class SidebarOverlayService : Service() {
         val view = activeOverlayView ?: return
         val lp = activeOverlayLp ?: return
         val desiredFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         if (lp.flags != desiredFlags) {
             lp.flags = desiredFlags

@@ -279,11 +279,15 @@ class RadialMenuView(
             outerBgRadius = desiredOuterBg
         }
 
+        val winLoc = IntArray(2)
+        getLocationOnScreen(winLoc)
+        val localAnchorY = anchorYRaw - winLoc[1].toFloat()
+
         anchorX = if (side == EdgeSide.RIGHT) w.toFloat() else 0f
         val minY = (safeTop + outerBgRadius).coerceAtMost(h / 2f)
         val maxY = (h - safeBottom - outerBgRadius).coerceAtLeast(minY)
         anchorY = if (anchorToTouchPoint) {
-            anchorYRaw.coerceIn(minY, maxY)
+            localAnchorY.coerceIn(minY, maxY)
         } else {
             h / 2f
         }
@@ -418,8 +422,11 @@ class RadialMenuView(
         }
     }
 
+    private val screenLoc = IntArray(2)
+
     fun handleExternalDragMove(rawX: Float, rawY: Float) {
-        updateHover(rawX, rawY)
+        getLocationOnScreen(screenLoc)
+        updateHover(rawX - screenLoc[0], rawY - screenLoc[1])
     }
 
     fun handleExternalDragUp(rawX: Float, rawY: Float, forceAutoFold: Boolean = false) {
@@ -427,7 +434,8 @@ class RadialMenuView(
         hoverStartMs = 0L
         hoverTargetIndex = -1
         if (rawX >= 0f && rawY >= 0f) {
-            updateHover(rawX, rawY)
+            getLocationOnScreen(screenLoc)
+            updateHover(rawX - screenLoc[0], rawY - screenLoc[1])
         }
         val selected = allNodes.getOrNull(hoveredIndex)
         if (selected != null) {

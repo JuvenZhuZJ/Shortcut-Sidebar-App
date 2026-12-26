@@ -309,12 +309,16 @@ object SidebarPanelFactory {
 
         root.addView(card, cardLp)
 
-        // Always center vertically on the finger trigger point, strictly clamped inside safe top/bottom bounds
+        // Always center vertically on the finger trigger point (converted to root-local coords),
+        // strictly clamped inside safe top/bottom bounds
+        val rootLoc = IntArray(2)
         fun clampCardVertically(containerH: Int, cardH: Int) {
             if (containerH <= 0 || cardH <= 0) return
+            root.getLocationOnScreen(rootLoc)
+            val localAnchorY = anchorYRaw - rootLoc[1].toFloat()
             val minY = safeTop.toFloat()
             val maxY = (containerH - cardH - safeBottom).toFloat().coerceAtLeast(minY)
-            val targetY = (anchorYRaw - cardH / 2f).coerceIn(minY, maxY)
+            val targetY = (localAnchorY - cardH / 2f).coerceIn(minY, maxY)
             card.translationY = targetY
         }
 
