@@ -684,10 +684,11 @@ private fun EdgesTab(
                         val isLeft = settings.leftEdge.assignedSetId == set.id
                         val isRight = settings.rightEdge.assignedSetId == set.id
                         val hasScenario = set.triggerAppPackages.isNotEmpty()
+                        val countLabel = if (set.isRecentAppsSet) set.recentAppsCount else set.items.size
                         FilterChip(
                             selected = edge.assignedSetId == set.id,
                             onClick = { onUpdateEdge(edge.copy(assignedSetId = set.id)) },
-                            label = { Text("${set.name} (${set.items.size})") },
+                            label = { Text("${set.name} ($countLabel)") },
                             trailingIcon = if (isLeft || isRight || hasScenario) {
                                 {
                                     Row(
@@ -779,15 +780,6 @@ private fun EdgesTab(
                     checked = edge.stayOpenOnRelease,
                     onCheckedChange = { onUpdateEdge(edge.copy(stayOpenOnRelease = it)) }
                 )
-
-                HorizontalDivider()
-
-                SwitchRow(
-                    title = "Pop Out at Touch Point",
-                    subtitle = "ON: opens where your finger touched the edge. OFF: centered vertically on screen.",
-                    checked = edge.anchorToTouchPoint,
-                    onCheckedChange = { onUpdateEdge(edge.copy(anchorToTouchPoint = it)) }
-                )
             }
         }
 
@@ -817,13 +809,6 @@ private fun EdgesTab(
                                 label = { Text(set.name) }
                             )
                         }
-                    }
-                    if (sets.size <= 1) {
-                        Text(
-                            "Create a 2nd Shortcut Set in the Shortcuts tab to use hover-hold switching.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                     }
                     if (edge.radialHoverSwitchSetId != null) {
                         LabeledSlider(
@@ -899,32 +884,6 @@ private fun EdgesTab(
                     range = 0f..1f,
                     onChange = { onUpdateEdge(edge.copy(handleAlpha = if (it < 0.01f) 0f else it)) }
                 )
-            }
-        }
-
-        Card(shape = RoundedCornerShape(18.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SwitchRow(
-                    title = "Show Recent Apps",
-                    subtitle = "Displays recently used apps at the top of this sidebar",
-                    checked = edge.showRecentApps,
-                    onCheckedChange = { onUpdateEdge(edge.copy(showRecentApps = it)) }
-                )
-                if (edge.showRecentApps && !permissions.usageStatsGranted) {
-                    FilledTonalButton(
-                        onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
-                    ) {
-                        Text("Grant Usage Access Permission")
-                    }
-                }
-                if (edge.showRecentApps) {
-                    LabeledSlider(
-                        label = "Recent Apps Count (${edge.recentAppsCount})",
-                        value = edge.recentAppsCount.toFloat(),
-                        range = 2f..6f,
-                        onChange = { onUpdateEdge(edge.copy(recentAppsCount = it.roundToInt())) }
-                    )
-                }
             }
         }
     }

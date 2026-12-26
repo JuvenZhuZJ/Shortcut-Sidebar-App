@@ -26,7 +26,6 @@ import com.juvenzhu.shortcutsidebar.data.EdgeSide
 import com.juvenzhu.shortcutsidebar.data.LayoutStyleConfig
 import com.juvenzhu.shortcutsidebar.data.ShortcutItem
 import com.juvenzhu.shortcutsidebar.data.SidebarLayoutStyle
-import com.juvenzhu.shortcutsidebar.shortcuts.InstalledAppInfo
 
 class PanelOverlayController(
     val rootView: View,
@@ -74,9 +73,7 @@ object SidebarPanelFactory {
         hapticFeedback: Boolean,
         palette: OverlayPalette,
         scrimAlpha: Int = 85,
-        recentApps: List<InstalledAppInfo>,
         onItemClicked: (ShortcutItem) -> Unit,
-        onRecentAppClicked: (InstalledAppInfo) -> Unit,
         onDismiss: () -> Unit
     ): PanelOverlayController {
         val dm = context.resources.displayMetrics
@@ -100,7 +97,7 @@ object SidebarPanelFactory {
         }
 
         val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.argb(scrimAlpha.coerceIn(0, 220), 0, 0, 0))
+            setBackgroundColor(Color.argb(scrimAlpha.coerceIn(0, 255), 0, 0, 0))
             setOnClickListener { onDismiss() }
         }
 
@@ -184,7 +181,6 @@ object SidebarPanelFactory {
             interactiveCells.clear()
             hoveredCell = null
 
-            // Header row
             if (folderTitle != null) {
                 val header = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -221,7 +217,6 @@ object SidebarPanelFactory {
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                // Generous 40dp x 40dp clickable target for the gear icon
                 header.addView(TextView(context).apply {
                     text = "⚙"
                     setTextColor(palette.accentColor)
@@ -256,125 +251,14 @@ object SidebarPanelFactory {
                 )
             }
 
-            // SLIM FLOATING DOCK with 2 columns when Recent Apps is enabled:
-            // Inside column = Shortcut Set, Outside column (closest to edge) = Recent Apps
-            if (isSlim && folderTitle == null && edge.showRecentApps && recentApps.isNotEmpty()) {
-                val twoColRow = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.TOP
-                }
-
-                val setCol = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-                displayItems.forEach { item ->
-                    setCol.addView(
-                        makeCell(item, showLabel = false) {
-                            if (item is ShortcutItem.FolderShortcut) {
-                                renderItems(item.items, item.label)
-                            } else {
-                                onItemClicked(item)
-                            }
-                        }
-                    )
-                }
-
-                val recentCol = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-                recentApps.forEach { app ->
-                    val shortcut = ShortcutItem.AppShortcut(
-                        id = "recent_${app.packageName}",
-                        packageName = app.packageName,
-                        label = app.label
-                    )
-                    recentCol.addView(
-                        makeCell(shortcut, showLabel = false) {
-                            onRecentAppClicked(app)
-                        }
-                    )
-                }
-
-                val divider = View(context).apply {
-                    setBackgroundColor(palette.borderColor)
-                    layoutParams = LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                        setMargins(dp(4), dp(6), dp(4), dp(6))
-                    }
-                }
-
-                if (edge.side == EdgeSide.RIGHT) {
-                    // Right edge: inside (left) = Shortcut Set, outside (right) = Recent Apps
-                    twoColRow.addView(setCol)
-                    twoColRow.addView(divider)
-                    twoColRow.addView(recentCol)
-                } else {
-                    // Left edge: outside (left) = Recent Apps, inside (right) = Shortcut Set
-                    twoColRow.addView(recentCol)
-                    twoColRow.addView(divider)
-                    twoColRow.addView(setCol)
-                }
-
-                scroll.addView(twoColRow)
-                contentHolder.addView(scroll)
-                return
-            }
-
-            // Standard Grid Panel or single-column Slim Dock
             val scrollInner = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
             }
 
-            // Recent Apps header section for Grid Panel
-            if (folderTitle == null && edge.showRecentApps && recentApps.isNotEmpty()) {
-                scrollInner.addView(TextView(context).apply {
-                    text = "RECENT"
-                    setTextColor(palette.secondaryTextColor)
-                    textSize = 10f
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    gravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
-                    setPadding(dp(4), dp(2), dp(4), dp(4))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                })
-                val recentGrid = GridLayout(context).apply {
-                    columnCount = edge.gridColumns.coerceIn(2, 4)
-                    if (edge.side == EdgeSide.RIGHT) {
-                        layoutDirection = View.LAYOUT_DIRECTION_RTL
-                    }
-                }
-                recentApps.forEach { app ->
-                    val shortcut = ShortcutItem.AppShortcut(
-                        id = "recent_${app.packageName}",
-                        packageName = app.packageName,
-                        label = app.label
-                    )
-                    recentGrid.addView(
-                        makeCell(shortcut, showLabel = true) {
-                            onRecentAppClicked(app)
-                        }
-                    )
-                }
-                scrollInner.addView(recentGrid)
-
-                scrollInner.addView(View(context).apply {
-                    setBackgroundColor(palette.borderColor)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(1)
-                    ).apply {
-                        setMargins(dp(4), dp(8), dp(4), dp(8))
-                    }
-                })
-            }
-
             if (displayItems.isEmpty()) {
                 scrollInner.addView(TextView(context).apply {
-                    text = if (folderTitle != null) "Empty folder" else "No shortcuts yet.\nTap ⚙ to add."
+                    text = if (folderTitle != null) "Empty folder" else "No shortcuts yet.\nTap ⚙ to configure."
                     setTextColor(palette.secondaryTextColor)
                     textSize = 12f
                     gravity = Gravity.CENTER
@@ -384,7 +268,6 @@ object SidebarPanelFactory {
                 val cols = if (isSlim) 1 else edge.gridColumns.coerceIn(2, 4)
                 val grid = GridLayout(context).apply {
                     columnCount = cols
-                    // Right-edge grid fills right-to-left so icons stay close to your right thumb!
                     if (!isSlim && edge.side == EdgeSide.RIGHT) {
                         layoutDirection = View.LAYOUT_DIRECTION_RTL
                     }
@@ -411,7 +294,8 @@ object SidebarPanelFactory {
         card.addView(contentHolder)
 
         val horizontalGravity = if (edge.side == EdgeSide.RIGHT) Gravity.RIGHT else Gravity.LEFT
-        val edgeMargin = dp(4)
+        // Move Slim Floating Dock inward (34dp) so the finger holding the edge never covers it; Grid Panel sits cleanly at 12dp
+        val edgeMargin = if (isSlim) dp(34) else dp(12)
         val safeTop = dp(56)
         val safeBottom = dp(56)
 
@@ -419,44 +303,33 @@ object SidebarPanelFactory {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            // Keep topMargin = 0 & bottomMargin = 0 so FrameLayout NEVER squashes/crops card height;
-            // we position vertically with translationY instead!
-            gravity = if (edge.anchorToTouchPoint) {
-                horizontalGravity or Gravity.TOP
-            } else {
-                horizontalGravity or Gravity.CENTER_VERTICAL
-            }
+            gravity = horizontalGravity or Gravity.TOP
             setMargins(edgeMargin, 0, edgeMargin, 0)
         }
 
         root.addView(card, cardLp)
 
-        // Position vertically at finger touch point via translationY, strictly clamped inside safe top/bottom bounds
-        if (edge.anchorToTouchPoint) {
-            fun clampCardVertically(containerH: Int, cardH: Int) {
-                if (containerH <= 0 || cardH <= 0) return
-                val minY = safeTop.toFloat()
-                val maxY = (containerH - cardH - safeBottom).toFloat().coerceAtLeast(minY)
-                val targetY = (anchorYRaw - cardH / 2f).coerceIn(minY, maxY)
-                card.translationY = targetY
-            }
-
-            // Pre-measure for immediate first-frame accuracy
-            card.measure(
-                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec((screenHeight - safeTop - safeBottom).coerceAtLeast(dp(120)), View.MeasureSpec.AT_MOST)
-            )
-            clampCardVertically(screenHeight, card.measuredHeight)
-
-            // Exact post-layout pass using real root & card height
-            card.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
-                val actualCardH = bottom - top
-                val actualRootH = if (root.height > 0) root.height else screenHeight
-                clampCardVertically(actualRootH, actualCardH)
-            }
+        // Always center vertically on the finger trigger point, strictly clamped inside safe top/bottom bounds
+        fun clampCardVertically(containerH: Int, cardH: Int) {
+            if (containerH <= 0 || cardH <= 0) return
+            val minY = safeTop.toFloat()
+            val maxY = (containerH - cardH - safeBottom).toFloat().coerceAtLeast(minY)
+            val targetY = (anchorYRaw - cardH / 2f).coerceIn(minY, maxY)
+            card.translationY = targetY
         }
 
-        // Smooth slide-in animation from the active edge
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec((screenHeight - safeTop - safeBottom).coerceAtLeast(dp(120)), View.MeasureSpec.AT_MOST)
+        )
+        clampCardVertically(screenHeight, card.measuredHeight)
+
+        card.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val actualCardH = bottom - top
+            val actualRootH = if (root.height > 0) root.height else screenHeight
+            clampCardVertically(actualRootH, actualCardH)
+        }
+
         val startOffset = (if (edge.side == EdgeSide.RIGHT) 64f else -64f) * density
         card.translationX = startOffset
         card.alpha = 0f

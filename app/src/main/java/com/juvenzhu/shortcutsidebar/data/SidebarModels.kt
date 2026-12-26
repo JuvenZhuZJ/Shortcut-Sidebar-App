@@ -98,7 +98,11 @@ data class ShortcutSet(
     val name: String,
     val items: List<ShortcutItem> = emptyList(),
     /** Package names of apps that automatically trigger this shortcut set when in the foreground */
-    val triggerAppPackages: List<String> = emptyList()
+    val triggerAppPackages: List<String> = emptyList(),
+    /** When true, this set dynamically populates from recently used apps instead of static items */
+    val isRecentAppsSet: Boolean = false,
+    /** Number of recent apps to display when isRecentAppsSet is true */
+    val recentAppsCount: Int = 6
 )
 
 /**
@@ -136,7 +140,6 @@ data class EdgeConfig(
      * When false, lifting your finger launches the hovered item or folds the menu back up automatically.
      */
     val stayOpenOnRelease: Boolean = true,
-    /** When true, sidebar pops out vertically anchored at your finger's touch Y; when false, vertically centered */
     val anchorToTouchPoint: Boolean = true,
     val gridColumns: Int = 3,
     val showRecentApps: Boolean = false,
@@ -154,6 +157,7 @@ data class EdgeConfig(
 )
 
 const val DEFAULT_SET_ID = "set_default"
+const val RECENT_APPS_SET_ID = "set_recent_apps"
 
 fun defaultEdgeItems(): List<ShortcutItem> = listOf(
     ShortcutItem.QuickToggleShortcut(id = "default_flashlight", toggleType = QuickToggleType.FLASHLIGHT),
@@ -162,12 +166,20 @@ fun defaultEdgeItems(): List<ShortcutItem> = listOf(
     ShortcutItem.QuickToggleShortcut(id = "default_bt", toggleType = QuickToggleType.BLUETOOTH_SETTINGS)
 )
 
+fun defaultRecentAppsSet(): ShortcutSet = ShortcutSet(
+    id = RECENT_APPS_SET_ID,
+    name = "Recent Apps",
+    isRecentAppsSet = true,
+    recentAppsCount = 6
+)
+
 fun defaultShortcutSets(): List<ShortcutSet> = listOf(
     ShortcutSet(
         id = DEFAULT_SET_ID,
         name = "Default",
         items = defaultEdgeItems()
-    )
+    ),
+    defaultRecentAppsSet()
 )
 
 @Serializable
@@ -188,7 +200,7 @@ data class SidebarSettings(
     val hapticFeedback: Boolean = true,
     /** When true, dims the background screen while any sidebar overlay is open */
     val dimScreenOnOpen: Boolean = true,
-    /** Background dim intensity when dimScreenOnOpen is true (0.10f..0.75f) */
+    /** Background dim intensity when dimScreenOnOpen is true (0.0f..1.0f) */
     val screenDimAmount: Float = 0.35f,
     /** Independent style configs for each of the 3 layouts */
     val gridPanelStyle: LayoutStyleConfig = LayoutStyleConfig(),
@@ -197,7 +209,7 @@ data class SidebarSettings(
     /** User-saved custom color themes */
     val savedThemes: List<SavedTheme> = emptyList(),
     val shortcutSets: List<ShortcutSet> = defaultShortcutSets(),
-    /** When true, layout, trigger, handle range, recent apps, and Shortcut Set stay synced across Left & Right edges */
+    /** When true, layout, trigger, handle range, and Shortcut Set stay synced across Left & Right edges */
     val mirrorEdges: Boolean = false,
     val rightEdge: EdgeConfig = EdgeConfig(side = EdgeSide.RIGHT, enabled = true, assignedSetId = DEFAULT_SET_ID),
     val leftEdge: EdgeConfig = EdgeConfig(side = EdgeSide.LEFT, enabled = false, assignedSetId = DEFAULT_SET_ID),
@@ -242,32 +254,40 @@ data class SidebarSettings(
         }
     }
 
-    /** Ensures at least one ShortcutSet exists and migrates legacy v0.1-v0.3 items cleanly */
+    /** Ensures at least one static ShortcutSet AND the built-in Recent Apps ShortcutSet exist */
     fun normalized(): SidebarSettings {
-        if (shortcutSets.isNotEmpty()) return this
-        val migratedSets = mutableListOf<ShortcutSet>()
-        val rightSet = ShortcutSet(
-            id = DEFAULT_SET_ID,
-            name = "Default",
-            items = rightEdge.items
-        )
-        migratedSets.add(rightSet)
-        val leftId = if (leftEdge.items != rightEdge.items && leftEdge.items.isNotEmpty()) {
-            val leftSet = ShortcutSet(
-                id = "set_left_migrated",
-                name = "Left Edge Set",
-                items = leftEdge.items
-            )
-            migratedSets.add(leftSet)
-            leftSet.id
+        val base = if (shortcutSets.isNotEmpty()) {
+            this
         } else {
-            DEFAULT_SET_ID
+            val migratedSets = mutableListOf<ShortcutSet>()
+            val rightSet = ShortcutSet(
+                id = DEFAULT_SET_ID,
+                name = "Default",
+                items = rightEdge.items
+            )
+            migratedSets.add(rightSet)
+            val leftId = if (leftEdge.items != rightEdge.items && leftEdge.items.isNotEmpty()) {
+                val leftSet = ShortcutSet(
+                    id = "set_left_migrated",
+                    name = "Left Edge Set",
+                    items = leftEdge.items
+                )
+                migratedSets.add(leftSet)
+                leftSet.id
+            } else {
+                DEFAULT_SET_ID
+            }
+            copy(
+                shortcutSets = migratedSets,
+                rightEdge = rightEdge.copy(assignedSetId = DEFAULT_SET_ID),
+                leftEdge = leftEdge.copy(assignedSetId = leftId)
+            )
         }
-        return copy(
-            shortcutSets = migratedSets,
-            rightEdge = rightEdge.copy(assignedSetId = DEFAULT_SET_ID),
-            leftEdge = leftEdge.copy(assignedSetId = leftId)
-        )
+        return if (base.shortcutSets.any { it.isRecentAppsSet || it.id == RECENT_APPS_SET_ID }) {
+            base
+        } else {
+            base.copy(shortcutSets = base.shortcutSets + defaultRecentAppsSet())
+        }
     }
 
     /**

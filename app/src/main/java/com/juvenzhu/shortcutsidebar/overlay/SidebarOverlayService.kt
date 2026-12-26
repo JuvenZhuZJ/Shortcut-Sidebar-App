@@ -256,10 +256,24 @@ class SidebarOverlayService : Service() {
 
     private fun currentScrimAlpha(): Int =
         if (currentSettings.dimScreenOnOpen) {
-            (currentSettings.screenDimAmount.coerceIn(0.05f, 0.80f) * 255f).toInt()
+            (currentSettings.screenDimAmount.coerceIn(0f, 1f) * 255f).toInt()
         } else {
             0
         }
+
+    private fun resolveItemsForSet(set: com.juvenzhu.shortcutsidebar.data.ShortcutSet): List<ShortcutItem> {
+        return if (set.isRecentAppsSet) {
+            InstalledAppsProvider.getRecentApps(this, set.recentAppsCount).map { app ->
+                ShortcutItem.AppShortcut(
+                    id = "recent_${app.packageName}",
+                    packageName = app.packageName,
+                    label = app.label
+                )
+            }
+        } else {
+            set.items
+        }
+    }
 
     private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
         dismissActiveOverlay()
@@ -272,36 +286,26 @@ class SidebarOverlayService : Service() {
             null
         }
         val (resolvedSet, isAutoScenario) = currentSettings.resolveShortcutSet(edge, foregroundPkg)
-        val recentApps = if (edge.showRecentApps) {
-            InstalledAppsProvider.getRecentApps(this, edge.recentAppsCount)
-        } else {
-            emptyList()
-        }
+        val resolvedItems = resolveItemsForSet(resolvedSet)
 
         // Long-hold always forwards drag while finger stays down, then makes touchable on release if stayOpenOnRelease is ON
         val handleForwardsDrag = true
 
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
-            val recentShortcuts = recentApps.map { app ->
-                ShortcutItem.AppShortcut(
-                    id = "recent_${app.packageName}",
-                    packageName = app.packageName,
-                    label = app.label
-                )
-            }
             val secondarySet = currentSettings.findSetById(edge.radialHoverSwitchSetId)
-                ?.takeIf { it.id != resolvedSet.id && it.items.isNotEmpty() }
+                ?.takeIf { it.id != resolvedSet.id }
+            val secondaryItems = secondarySet?.let { resolveItemsForSet(it) }.orEmpty()
 
             RadialMenuView(
                 context = this,
                 side = edge.side,
                 anchorYRaw = anchorYRaw,
-                anchorToTouchPoint = edge.anchorToTouchPoint,
+                anchorToTouchPoint = true,
                 primarySetName = resolvedSet.name,
-                primaryItems = resolvedSet.items,
-                recentItems = recentShortcuts,
-                secondarySetName = secondarySet?.name,
-                secondaryItems = secondarySet?.items.orEmpty(),
+                primaryItems = resolvedItems,
+                recentItems = emptyList(),
+                secondarySetName = if (secondaryItems.isNotEmpty()) secondarySet?.name else null,
+                secondaryItems = secondaryItems,
                 hoverSwitchDelayMs = edge.radialHoverSwitchDelayMs,
                 stayOpenOnRelease = edge.stayOpenOnRelease,
                 palette = palette,
@@ -324,21 +328,16 @@ class SidebarOverlayService : Service() {
                 context = this,
                 edge = edge,
                 anchorYRaw = anchorYRaw,
-                items = resolvedSet.items,
+                items = resolvedItems,
                 setName = resolvedSet.name,
                 isAutoScenario = isAutoScenario,
                 style = layoutStyleConfig,
                 hapticFeedback = currentSettings.hapticFeedback,
                 palette = palette,
                 scrimAlpha = scrimAlpha,
-                recentApps = recentApps,
                 onItemClicked = { item ->
                     dismissActiveOverlay()
                     ShortcutExecutor.execute(this, item)
-                },
-                onRecentAppClicked = { app ->
-                    dismissActiveOverlay()
-                    ShortcutExecutor.launchApp(this, app.packageName, app.label)
                 },
                 onDismiss = { dismissActiveOverlay() }
             )
@@ -355,7 +354,6 @@ class SidebarOverlayService : Service() {
         val palette = OverlayThemeResolver.resolve(this, gridStyle)
         val folderEdge = edge.copy(
             layoutStyle = SidebarLayoutStyle.GRID_PANEL,
-            showRecentApps = false,
             stayOpenOnRelease = true
         )
         val controller = SidebarPanelFactory.createPanelOverlay(
@@ -369,12 +367,10 @@ class SidebarOverlayService : Service() {
             hapticFeedback = currentSettings.hapticFeedback,
             palette = palette,
             scrimAlpha = currentScrimAlpha(),
-            recentApps = emptyList(),
             onItemClicked = { item ->
                 dismissActiveOverlay()
                 ShortcutExecutor.execute(this, item)
             },
-            onRecentAppClicked = {},
             onDismiss = { dismissActiveOverlay() }
         )
         activePanelController = controller

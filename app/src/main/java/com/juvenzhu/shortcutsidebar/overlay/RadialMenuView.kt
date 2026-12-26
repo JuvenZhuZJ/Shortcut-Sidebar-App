@@ -73,7 +73,7 @@ class RadialMenuView(
     private var allNodes: List<RadialNode> = emptyList()
 
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(scrimAlpha.coerceIn(0, 220), 0, 0, 0)
+        color = Color.argb(scrimAlpha.coerceIn(0, 255), 0, 0, 0)
     }
     private val arcBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = palette.panelBackground

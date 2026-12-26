@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "0.7.4-prototype",
+  "versionCode": 13,
+  "versionName": "0.8.0-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "71b26c1c51c5bed6758857bf679ae06d1f63e2d6786e0619e89fb8146d911844",
-  "releaseNotes": "• Fixed trigger zone bar resetting handle opacity back to 0% (fixed stale callback capture & made zone updates atomic)\n• Fixed handle opacity turning visible when touched/triggered (now stays strictly at your chosen opacity, remaining 100% invisible at 0%)"
+  "sha256": "31f04b0683296cce27c58b01524d26fa8b727c58a5620bb2edbbd21056c45a2f",
+  "releaseNotes": "• Every sidebar layout (Grid Panel, Slim Dock, Pie Menu) now always centers on your finger's trigger point (with safe top/bottom bounds)\n• Moved Slim Floating Dock 34 dp inward from the screen edge so your thumb never covers it while holding the trigger bar\n• Expanded Screen Dimming opacity range to 0%–100%\n• Turned Recent Apps into a built-in dynamic Shortcut Set inside the Shortcuts tab (assignable to Left/Right edges, Pie Hover-Hold, or App Scenarios just like any other set)"
 }

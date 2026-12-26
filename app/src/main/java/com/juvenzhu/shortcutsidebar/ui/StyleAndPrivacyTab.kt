@@ -160,11 +160,12 @@ fun StyleAndPrivacyTab(
                         .fillMaxWidth()
                         .height(152.dp)
                         .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF2B3548))
                         .background(
                             if (settings.dimScreenOnOpen) {
-                                Color.Black.copy(alpha = (0.35f + settings.screenDimAmount * 0.55f).coerceIn(0.3f, 0.92f))
+                                Color.Black.copy(alpha = settings.screenDimAmount.coerceIn(0f, 1f))
                             } else {
-                                Color(0xFF2B3548)
+                                Color.Transparent
                             }
                         ),
                     contentAlignment = Alignment.CenterEnd
@@ -389,8 +390,8 @@ fun StyleAndPrivacyTab(
                     StyleSlider(
                         label = "Screen Dim Strength (${(settings.screenDimAmount * 100).roundToInt()}%)",
                         value = settings.screenDimAmount,
-                        range = 0.10f..0.75f,
-                        onChange = { v -> onUpdateSettings { it.copy(screenDimAmount = v) } }
+                        range = 0f..1f,
+                        onChange = { v -> onUpdateSettings { it.copy(screenDimAmount = if (v < 0.01f) 0f else v) } }
                     )
                 }
             }

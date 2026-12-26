@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
@@ -47,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,6 +93,7 @@ import com.juvenzhu.shortcutsidebar.util.PermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -179,13 +182,20 @@ fun ShortcutsTab(
                             val isLeft = settings.leftEdge.assignedSetId == set.id
                             val isRight = settings.rightEdge.assignedSetId == set.id
                             val hasScenario = set.triggerAppPackages.isNotEmpty()
+                            val countLabel = if (set.isRecentAppsSet) set.recentAppsCount else set.items.size
                             FilterChip(
                                 selected = set.id == activeSet.id,
                                 onClick = { selectedSetId = set.id },
-                                label = { Text("${set.name} (${set.items.size})") },
-                                leadingIcon = if (set.id == activeSet.id) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                } else null,
+                                label = { Text("${set.name} ($countLabel)") },
+                                leadingIcon = when {
+                                    set.isRecentAppsSet -> {
+                                        { Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    }
+                                    set.id == activeSet.id -> {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    }
+                                    else -> null
+                                },
                                 trailingIcon = if (isLeft || isRight || hasScenario) {
                                     {
                                         Row(
@@ -218,7 +228,7 @@ fun ShortcutsTab(
                         )
                     }
 
-                    // Set management actions (Rename / Duplicate / Delete)
+                    // Set management actions (Rename / Duplicate / Delete — built-in Recent Apps set cannot be deleted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = { showRenameSetDialog = true },
@@ -228,45 +238,47 @@ fun ShortcutsTab(
                             Spacer(Modifier.width(4.dp))
                             Text("Rename")
                         }
-                        TextButton(
-                            onClick = {
-                                val copy = activeSet.copy(
-                                    id = UUID.randomUUID().toString(),
-                                    name = "${activeSet.name} Copy",
-                                    triggerAppPackages = emptyList()
-                                )
-                                onUpdateSettings { it.copy(shortcutSets = it.normalized().shortcutSets + copy) }
-                                selectedSetId = copy.id
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Duplicate")
-                        }
-                        if (sets.size > 1) {
+                        if (!activeSet.isRecentAppsSet) {
                             TextButton(
                                 onClick = {
-                                    val remaining = sets.filterNot { it.id == activeSet.id }
-                                    val fallbackId = remaining.first().id
-                                    onUpdateSettings { current ->
-                                        current.copy(
-                                            shortcutSets = remaining,
-                                            rightEdge = if (current.rightEdge.assignedSetId == activeSet.id) {
-                                                current.rightEdge.copy(assignedSetId = fallbackId)
-                                            } else current.rightEdge,
-                                            leftEdge = if (current.leftEdge.assignedSetId == activeSet.id) {
-                                                current.leftEdge.copy(assignedSetId = fallbackId)
-                                            } else current.leftEdge
-                                        )
-                                    }
-                                    selectedSetId = fallbackId
+                                    val copy = activeSet.copy(
+                                        id = UUID.randomUUID().toString(),
+                                        name = "${activeSet.name} Copy",
+                                        triggerAppPackages = emptyList()
+                                    )
+                                    onUpdateSettings { it.copy(shortcutSets = it.normalized().shortcutSets + copy) }
+                                    selectedSetId = copy.id
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Delete")
+                                Text("Duplicate")
+                            }
+                            if (sets.count { !it.isRecentAppsSet } > 1) {
+                                TextButton(
+                                    onClick = {
+                                        val remaining = sets.filterNot { it.id == activeSet.id }
+                                        val fallbackId = remaining.first().id
+                                        onUpdateSettings { current ->
+                                            current.copy(
+                                                shortcutSets = remaining,
+                                                rightEdge = if (current.rightEdge.assignedSetId == activeSet.id) {
+                                                    current.rightEdge.copy(assignedSetId = fallbackId)
+                                                } else current.rightEdge,
+                                                leftEdge = if (current.leftEdge.assignedSetId == activeSet.id) {
+                                                    current.leftEdge.copy(assignedSetId = fallbackId)
+                                                } else current.leftEdge
+                                            )
+                                        }
+                                        selectedSetId = fallbackId
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Delete")
+                                }
                             }
                         }
                     }
@@ -348,62 +360,112 @@ fun ShortcutsTab(
             }
         }
 
-        // 2. ADD ITEMS TO ACTIVE SET
-        item(key = "add_items_bar") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "Items in \"${activeSet.name}\" (drag ☰ to reorder)",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AssistChip(
-                        onClick = { showAppPicker = true },
-                        label = { Text("Add App") },
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = { showToggleDialog = true },
-                        label = { Text("Quick Toggle") },
-                        leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = { showSystemDialog = true },
-                        label = { Text("System Action") },
-                        leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
-                    AssistChip(
-                        onClick = {
-                            editingFolder = null
-                            showFolderDialog = true
-                        },
-                        label = { Text("Folder") },
-                        leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                    )
+        // 2. RECENT APPS DYNAMIC SET CONFIG OR STATIC ITEMS EDITOR
+        if (activeSet.isRecentAppsSet) {
+            item(key = "recent_apps_set_config") {
+                var liveRecents by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+                LaunchedEffect(activeSet.recentAppsCount, permissions.usageStatsGranted) {
+                    liveRecents = withContext(Dispatchers.IO) {
+                        InstalledAppsProvider.getRecentApps(context, activeSet.recentAppsCount)
+                    }
                 }
-            }
-        }
-
-        // 3. ITEMS LIST WITH DRAG-AND-DROP REORDERING & REAL ICONS
-        if (activeSet.items.isEmpty()) {
-            item(key = "empty_items") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "No shortcuts in \"${activeSet.name}\" yet.\nUse the buttons above to add apps, toggles, or actions.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Dynamic Recent Apps Set", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Automatically fills with your most recently used apps. Assign it to Left Edge, Right Edge, Pie Hover-Hold, or any App Scenario just like other Shortcut Sets.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!permissions.usageStatsGranted) {
+                            FilledTonalButton(
+                                onClick = { context.startActivity(PermissionHelper.usageAccessSettingsIntent()) }
+                            ) {
+                                Text("Grant Usage Access Permission")
+                            }
+                        }
+                        Text("Recent Apps Count (${activeSet.recentAppsCount})", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = activeSet.recentAppsCount.toFloat(),
+                            onValueChange = { v ->
+                                updateActiveSet { it.copy(recentAppsCount = v.roundToInt().coerceIn(2, 12)) }
+                            },
+                            valueRange = 2f..12f
+                        )
+                        if (liveRecents.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text("Currently Detected", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            liveRecents.forEach { app ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppIconImage(packageName = app.packageName, label = app.label, size = 34.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(app.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } else {
-            itemsIndexed(activeSet.items, key = { _, item -> item.id }) { index, item ->
+            // ADD ITEMS TO ACTIVE SET
+            item(key = "add_items_bar") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Items in \"${activeSet.name}\" (drag ☰ to reorder)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AssistChip(
+                            onClick = { showAppPicker = true },
+                            label = { Text("Add App") },
+                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                        AssistChip(
+                            onClick = { showToggleDialog = true },
+                            label = { Text("Quick Toggle") },
+                            leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                        AssistChip(
+                            onClick = { showSystemDialog = true },
+                            label = { Text("System Action") },
+                            leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                        AssistChip(
+                            onClick = {
+                                editingFolder = null
+                                showFolderDialog = true
+                            },
+                            label = { Text("Folder") },
+                            leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        )
+                    }
+                }
+            }
+
+            // ITEMS LIST WITH DRAG-AND-DROP REORDERING & REAL ICONS
+            if (activeSet.items.isEmpty()) {
+                item(key = "empty_items") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "No shortcuts in \"${activeSet.name}\" yet.\nUse the buttons above to add apps, toggles, or actions.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(activeSet.items, key = { _, item -> item.id }) { index, item ->
                 val isDragging = draggingIndex == index
                 Card(
                     shape = RoundedCornerShape(14.dp),
@@ -521,6 +583,7 @@ fun ShortcutsTab(
                     }
                 }
             }
+        }
         }
     }
 
