@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "0.9.3-prototype",
+  "versionCode": 27,
+  "versionName": "0.9.4-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "f683058527b3609af4b19bd8723d180a3da44cfcdff906099506e2374c59e8c2",
-  "releaseNotes": "• Added Undo and Redo buttons to the Shortcuts tab (tracks app additions, removals, folders, toggles, system actions, and drag-and-drop reorders)\n• Added a one-tap clear (X) button inside every search bar (Add Apps, Auto-Switch Scenario Apps, Folder Editor, Quick Toggle, and System Action dialogs)\n• Repositioned the delete (X) badges on shortcut tiles to a solid, unclipped circular badge on the outer top-right rim so they never get cropped or crowd the app icons\n• Added smooth spring glide animations when dragging and swapping icons so neighboring tiles smoothly transition into their new positions\n• Updated the Style tab's top Radial Pie preview card to remove the old circular icon halos\n• Hid the unused 'Icon Node Color' control when editing Radial Pie and removed the redundant 'Custom' text buttons next to color rows"
+  "sha256": "5d69f142cd891601447d10f0f9ae1bae2c4913e0eed66634c8af848d745a9fc7",
+  "releaseNotes": "• Rebuilt drag-and-drop reordering in the Shortcuts preview card using deterministic container-local slot positions so displaced icons visibly glide smoothly into the vacated spot instead of teleporting\n• Fixed the bug where app icons jumped around inside the shortcut order card while scrolling up and down the Shortcuts page\n• Upgraded both Quick Toggles and System Actions pop-out menus to match the tall Add Apps menu size with checkboxes for multi-selecting multiple options at once\n• Moved Undo and Redo directly above the shortcut order card and styled them as larger circular icon buttons"
 }
