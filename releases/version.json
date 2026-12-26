@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "0.7.2-prototype",
+  "versionCode": 11,
+  "versionName": "0.7.3-prototype",
   "apkPath": "releases/ShortcutSidebar-latest.apk",
-  "sha256": "58526ac8bb02fd67f063c8f3a70d6f8aa1832389b35c98e52f495ba752ce3cb3",
-  "releaseNotes": "• Replaced Tap handle with Long hold handle (240 ms) that lets you slide onto an icon and automatically folds back when you lift your finger\n• Single clean edge bar whose visual width equals the exact touch width (4–36 dp) with no double-layer lighter area\n• Fixed Grid Panel, Slim Dock, and Pie Menu top/bottom cropping using translationY and safe screen insets"
+  "sha256": "2ea55119afec5351f6e97462f47c43a43d6afe3a22875ac24b1f6eaef2d09baa",
+  "releaseNotes": "• Removed edge-swipe trigger mode so Android's Back gesture works cleanly everywhere on the screen edge\n• Simplified triggering to Long Hold only (200 ms) with full Keep Open vs. Auto-Fold support on release"
 }

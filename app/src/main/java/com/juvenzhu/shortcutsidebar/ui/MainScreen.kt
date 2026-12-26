@@ -773,22 +773,9 @@ private fun EdgesTab(
 
                 HorizontalDivider()
 
-                Text("Open Trigger", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TriggerMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = edge.triggerMode == mode,
-                            onClick = { onUpdateEdge(edge.copy(triggerMode = mode)) },
-                            label = { Text(mode.displayName) }
-                        )
-                    }
-                }
-
-                HorizontalDivider()
-
                 SwitchRow(
                     title = "Keep Open After Lifting Finger",
-                    subtitle = "ON: stays on screen until you tap. OFF: releases to select or auto-folds back up immediately.",
+                    subtitle = "Long-hold the handle to open. ON: stays open after lifting finger. OFF: launches hovered icon or auto-folds immediately.",
                     checked = edge.stayOpenOnRelease,
                     onCheckedChange = { onUpdateEdge(edge.copy(stayOpenOnRelease = it)) }
                 )

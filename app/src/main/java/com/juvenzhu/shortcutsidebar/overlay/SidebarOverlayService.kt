@@ -183,7 +183,7 @@ class SidebarOverlayService : Service() {
                 edgeConfig = edge,
                 handleColor = palette.handleColor,
                 hapticEnabled = currentSettings.hapticFeedback,
-                onOpenSwiped = { cfg, rawY, isLongHold -> openSidebar(cfg, rawY, openedByLongHold = isLongHold) },
+                onOpenTriggered = { cfg, rawY -> openSidebar(cfg, rawY) },
                 onDragMove = { rx, ry ->
                     activeRadialView?.handleExternalDragMove(rx, ry)
                     activePanelController?.handleExternalDragMove(rx, ry)
@@ -261,7 +261,7 @@ class SidebarOverlayService : Service() {
             0
         }
 
-    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float, openedByLongHold: Boolean) {
+    private fun openSidebar(edge: EdgeConfig, anchorYRaw: Float) {
         dismissActiveOverlay()
         val layoutStyleConfig = currentSettings.styleFor(edge.layoutStyle)
         val palette = OverlayThemeResolver.resolve(this, layoutStyleConfig)
@@ -278,7 +278,8 @@ class SidebarOverlayService : Service() {
             emptyList()
         }
 
-        val handleForwardsDrag = openedByLongHold || edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE || !edge.stayOpenOnRelease
+        // Long-hold always forwards drag while finger stays down, then makes touchable on release if stayOpenOnRelease is ON
+        val handleForwardsDrag = true
 
         val overlayView: View = if (edge.layoutStyle == SidebarLayoutStyle.RADIAL_PIE) {
             val recentShortcuts = recentApps.map { app ->
